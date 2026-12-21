@@ -302,7 +302,7 @@ export function renderDocument(input: DocumentInput): string {
       }
     ]
   });
-  const isHeroFirst = blocks.some((block) => ['hero', 'media_hero', 'prose', 'cookie_settings'].includes(block?.type));
+  const isHeroFirst = blocks.some((block) => ['hero', 'media_hero', 'prose', 'cookie_settings', 'product_detail'].includes(block?.type));
   const pageTitle = !isHeroFirst && content.title ? `<h1 class="page-title">${escapeHtml(content.title)}</h1>` : '';
   const noticeHtml = input.notice?.text
     ? `<div class="hf-notice${input.notice.error ? ' hf-notice--error' : ''}" role="status">${escapeHtml(input.notice.text)}</div>`
@@ -320,6 +320,12 @@ export function renderDocument(input: DocumentInput): string {
     currentPath: input.path,
     localize
   });
+  const leadModal = `<div class="hf-lead-modal" id="hf-lead-modal" hidden><div class="hf-lead-backdrop" data-close-lead-modal></div><div class="hf-lead-dialog" role="dialog" aria-modal="true" aria-labelledby="hf-lead-title"><button type="button" class="hf-lead-close" aria-label="Close" data-close-lead-modal>×</button><p class="eyebrow">Get in touch</p><h2 id="hf-lead-title">Ready to work with us?</h2><form class="hf-form hf-lead-form" method="post" action="/api/hff/forms/lead" data-success-message="Thank you! Our team will contact you within 24 hours."><input type="hidden" name="inquiry_type" value="lead"><input type="hidden" name="lead_source" value=""><div class="form-grid"><label>Name<input name="name" required placeholder="Your name"></label><label>Company<input name="company" required placeholder="Company name"></label><label>Email<input type="email" name="email" required placeholder="you@company.com"></label><label>WhatsApp<input name="whatsapp" placeholder="+31 ..."></label><label style="grid-column:1/-1">Message<textarea name="message" rows="4" required placeholder="How can we help?"></textarea></label></div><button class="btn" type="submit">Submit</button><p class="muted" style="font-size:12px">By submitting this form you agree to our <a href="${escapeAttr(localize('/privacy-policy'))}">Privacy Policy</a>.</p><div data-hff-status role="status"></div></form></div></div>`;
+  const whatsappItems = site.whatsapp?.enabled && Array.isArray(site.whatsapp.items)
+    ? site.whatsapp.items.map((item) => `<a class="hf-whatsapp-link" href="${escapeAttr(localize(safeHref(item.href) || '/contact'))}" target="_blank" rel="noopener">${escapeHtml(item.label)}</a>`).join('')
+    : '';
+  const whatsapp = whatsappItems ? `<div class="hf-whatsapp" id="hf-whatsapp"><button type="button" class="hf-whatsapp-toggle" aria-expanded="false" aria-label="WhatsApp"><span aria-hidden="true">WA</span></button><div class="hf-whatsapp-menu">${whatsappItems}</div></div>` : '';
+  const cookieBanner = `<div class="hf-cookie-banner" id="hf-cookie-banner" hidden><p>We use cookies to improve your browsing experience and analyse site traffic. Read our <a href="${escapeAttr(localize('/cookie-policy'))}">Cookie Policy</a> and <a href="${escapeAttr(localize('/privacy-policy'))}">Privacy Policy</a>.</p><div class="hf-cookie-actions"><button type="button" class="btn btn-outline btn-sm" data-cookie-action="reject">Reject non-essential</button><button type="button" class="btn btn-sm" data-cookie-action="accept">Accept all</button><a class="hf-cookie-settings" href="${escapeAttr(localize('/cookie-settings'))}">Settings</a></div></div>`;
   return `<!DOCTYPE html>
 <html lang="${escapeAttr(locale)}" dir="${dir}">
   <head>
@@ -339,6 +345,9 @@ export function renderDocument(input: DocumentInput): string {
       <article class="site-article">${bodyHtml}</article>
     </main>
     ${footerHtml(site, localize)}
+    ${whatsapp}
+    ${leadModal}
+    ${cookieBanner}
     <script src="/hf-client.js?v=${escapeAttr(FRAMEWORK_VERSION)}" defer></script>
     ${translation}
   </body>
