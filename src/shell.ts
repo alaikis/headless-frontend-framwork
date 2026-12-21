@@ -54,7 +54,7 @@ function normalizedNav(items: Array<NavigationItem | HeaderNavItem> | undefined)
     .filter((item): item is NavEntry => item !== null);
 }
 
-function safeLocalized(rawHref: string, localize: (href: string) => string): string {
+function safeLocalizedHref(rawHref: string, localize: (href: string) => string): string {
   const safe = safeHref(rawHref || '');
   return safe ? localize(safe) : '';
 }
@@ -67,38 +67,22 @@ function renderNavLink(item: { label: string; href: string }, currentPath: strin
   return `<a href="${escapeAttr(href)}"${active ? ' aria-current="page"' : ''}>${escapeHtml(item.label)}</a>`;
 }
 
-function navHtml(items: Array<NavigationItem | HeaderNavItem> | undefined, currentPath: string, localize: (href: string) => string, menuStyle?: string): string {
-  const entries = normalizedNav(items);
-  if (entries.length === 0) return '';
-  const styleClass = menuStyle && /^[a-z0-9-]{1,20}$/i.test(menuStyle) ? ` hf-nav-${menuStyle}` : '';
-  const body = entries
-    .map((item) => {
-      const children = item.children?.length
-        ? `<div class="hf-nav-children">${item.children.map((child) => renderNavLink(child, currentPath, localize)).join('')}</div>`
-        : '';
-      return `<div class="hf-nav-item">${renderNavLink(item, currentPath, localize)}${children}</div>`;
-    })
-    .join('');
-  return `<nav class="hf-nav${styleClass} hf-desktop-nav" aria-label="Main navigation">${body}</nav>`;
-}
-
-function mobileNavHtml(items: Array<NavigationItem | HeaderNavItem> | undefined, currentPath: string, localize: (href: string) => string): string {
+function navHtml(items: Array<NavigationItem | HeaderNavItem> | undefined, currentPath: string, localize: (href: string) => string): string {
   const entries = normalizedNav(items);
   if (entries.length === 0) return '';
   const body = entries
     .map((item) => {
-      const children = item.children?.length
-        ? `<div class="hf-mobile-nav-children">${item.children.map((child) => renderNavLink(child, currentPath, localize)).join('')}</div>`
-        : '';
-      return `<div class="hf-mobile-nav-item">${renderNavLink(item, currentPath, localize)}${children}</div>`;
+      const children = item.children ?? [];
+      if (children.length === 0) return renderNavLink(item, currentPath, localize);
+      return `<details class="nav-drop"><summary>${escapeHtml(item.label)}</summary><div class="nav-menu">${children.map((child) => renderNavLink(child, currentPath, localize)).join('')}</div></details>`;
     })
     .join('');
-  return `<nav class="hf-mobile-nav" aria-label="Mobile navigation">${body}</nav>`;
+  return `<nav class="site-nav" id="primary-navigation" aria-label="Primary">${body}</nav>`;
 }
 
 function actionLink(link: HeaderLink | undefined, localize: (href: string) => string, className: string): string {
   if (!link || typeof link.label !== 'string' || !link.label.trim()) return '';
-  const href = safeLocalized(link.href || '', localize);
+  const href = safeLocalizedHref(link.href || '', localize);
   if (!href) return '';
   return `<a class="${escapeAttr(className)}" href="${escapeAttr(href)}">${escapeHtml(link.label.trim())}</a>`;
 }
@@ -123,7 +107,7 @@ function languageMenu(
       return `<a href="${escapeAttr(href)}" lang="${escapeAttr(code)}" hreflang="${escapeAttr(code)}"${active ? ' aria-current="true"' : ''}>${escapeHtml(labelFor(code))}</a>`;
     })
     .join('');
-  return `<details class="hf-lang"><summary aria-label="Language">${escapeHtml(labelFor(locale))}</summary><div class="hf-lang-menu">${links}</div></details>`;
+  return `<details class="lang-switch"><summary aria-label="Language">${escapeHtml(labelFor(locale))}</summary><div class="lang-menu">${links}</div></details>`;
 }
 
 function headerHtml(input: {
@@ -137,29 +121,23 @@ function headerHtml(input: {
   const { site, locale, defaultLocale, supported, currentPath, localize } = input;
   const header = site.header;
   const logo = (header?.logo && header.logo.trim()) || site.name;
-  const logoHref = safeLocalized(header?.logoHref || '/', localize) || localize('/');
+  const logoHref = safeLocalizedHref(header?.logoHref || '/', localize) || localize('/');
   const navItems: Array<NavigationItem | HeaderNavItem> | undefined = header?.navigation?.length ? header.navigation : site.navigation;
-  const menuStyle = header?.menuStyle || 'dropdown';
+  const menuStyle = header?.menuStyle && /^[a-z0-9-]{1,20}$/i.test(header.menuStyle) ? header.menuStyle : 'dropdown';
   const utilityLinks = (header?.utilityLinks ?? [])
-    .map((link) => actionLink(link, localize, 'hf-utility-link'))
+    .map((link) => actionLink(link, localize, 'header-link'))
     .filter(Boolean)
     .join('');
-  const cta = actionLink(header?.cta, localize, 'hf-btn hf-btn-primary');
-  const secondaryCta = actionLink(header?.secondaryCta, localize, 'hf-btn hf-btn-secondary');
+  const cta = actionLink(header?.cta, localize, 'btn btn-sm');
+  const secondaryCta = actionLink(header?.secondaryCta, localize, 'btn btn-sm btn-outline');
   const showLanguage = header?.showLanguage ?? supported.length > 1;
   const lang = showLanguage ? languageMenu(site, locale, currentPath, defaultLocale, supported) : '';
-  const actions = `<div class="hf-header-actions">${utilityLinks}${cta}${secondaryCta}${lang}</div>`;
-  const desktopNav = navHtml(navItems, currentPath, localize, menuStyle);
-  const mobileNav = mobileNavHtml(navItems, currentPath, localize);
-  const mobile = mobileNav || utilityLinks || cta || secondaryCta || lang
-    ? `<details class="hf-mobile-details"><summary class="hf-mobile-toggle">Menu</summary><div class="hf-mobile-panel">${mobileNav}${utilityLinks || cta || secondaryCta ? `<div class="hf-mobile-actions">${utilityLinks}${cta}${secondaryCta}</div>` : ''}${lang ? `<div class="hf-mobile-lang">${lang}</div>` : ''}</div></details>`
-    : '';
-  return `<header class="hf-shell-header"><div class="hf-container hf-header-inner"><a class="hf-brand" href="${escapeAttr(logoHref)}">${escapeHtml(logo)}</a>${desktopNav}${actions}${mobile}</div></header>`;
+  return `<header class="site-header${menuStyle === 'mega' ? ' site-header--mega' : ''}"><a class="site-brand" href="${escapeAttr(logoHref)}">${escapeHtml(logo)}</a>${navHtml(navItems, currentPath, localize)}<div class="header-actions">${cta}${secondaryCta}${utilityLinks}${lang}</div><button type="button" class="mobile-nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-navigation"><span aria-hidden="true">☰</span></button></header>`;
 }
 
 function footerLink(link: HeaderLink | undefined, localize: (href: string) => string, className = ''): string {
   if (!link || typeof link.label !== 'string' || !link.label.trim()) return '';
-  const href = safeLocalized(link.href || '', localize);
+  const href = safeLocalizedHref(link.href || '', localize);
   if (!href) return '';
   return `<a${className ? ` class="${escapeAttr(className)}"` : ''} href="${escapeAttr(href)}">${escapeHtml(link.label.trim())}</a>`;
 }
@@ -170,27 +148,25 @@ function footerHtml(site: SitePayload, localize: (href: string) => string): stri
   const year = new Date().getFullYear();
   const replaceYear = (value: string) => value.replace(/\{year\}/g, String(year));
   const copyright = replaceYear(footer?.copyright || `© ${year} ${site.name}`);
-  const brand = (footer?.brand || '').trim();
+  const brand = (footer?.brand || site.name).trim();
   const description = (footer?.description || '').trim();
-  const brandHtml = brand || description
-    ? `<div class="hf-footer-brand">${brand ? `<strong>${escapeHtml(brand)}</strong>` : ''}${description ? `<p>${escapeHtml(description)}</p>` : ''}</div>`
-    : '';
+  const brandBlock = `<div><strong>${escapeHtml(brand)}</strong>${description ? `<p class="muted">${escapeHtml(description)}</p>` : ''}</div>`;
   const colsHtml = columns
     .map((col) => {
       const heading = col.heading || col.title || '';
       const links = Array.isArray(col.links) ? col.links : [];
-      return `<div><h3>${escapeHtml(heading)}</h3>${links.map((link) => footerLink(link, localize)).join('')}</div>`;
+      return `<div><strong>${escapeHtml(heading)}</strong><ul>${links.map((link) => `<li>${footerLink(link, localize)}</li>`).join('')}</ul></div>`;
     })
     .join('');
-  const bottomLinks = (footer?.links ?? []).map((link) => footerLink(link, localize)).filter(Boolean).join('');
-  const ctaHtml = [footer?.ctaPrimary, footer?.ctaSecondary]
-    .map((link, index) => footerLink(link, localize, index === 0 ? 'hf-btn hf-btn-primary' : 'hf-btn hf-btn-secondary'))
+  const legalLinks = (footer?.links ?? [])
+    .map((link) => footerLink(link, localize))
     .filter(Boolean)
-    .join('');
-  if (!brandHtml && !colsHtml && !bottomLinks && !ctaHtml && !footer?.note) {
-    return `<footer class="hf-shell-footer"><div class="hf-container"><div class="hf-footer-bottom"><span>${escapeHtml(copyright)}</span></div></div></footer>`;
-  }
-  return `<footer class="hf-shell-footer"><div class="hf-container">${brandHtml}${ctaHtml ? `<div class="hf-footer-cta">${ctaHtml}</div>` : ''}${colsHtml ? `<div class="hf-footer-columns">${colsHtml}</div>` : ''}<div class="hf-footer-bottom"><span>${escapeHtml(copyright)}</span>${bottomLinks ? `<div class="hf-footer-links">${bottomLinks}</div>` : ''}${footer?.note ? `<span>${escapeHtml(footer.note)}</span>` : ''}</div></div></footer>`;
+    .join(' · ');
+  const cookieSettings = safeLocalizedHref('/cookie-settings', localize);
+  const ctaPrimary = footerLink(footer?.ctaPrimary, localize, 'btn');
+  const ctaSecondary = footerLink(footer?.ctaSecondary, localize, 'btn btn-outline');
+  const mobileCta = ctaPrimary || ctaSecondary ? `<div class="mobile-cta">${ctaPrimary}${ctaSecondary}</div>` : '';
+  return `<footer class="site-footer"><div class="footer-grid">${brandBlock}${colsHtml}</div><div class="footer-bottom"><span>${escapeHtml(copyright)}</span>${legalLinks ? `<span class="footer-legal">${legalLinks}</span>` : ''}${cookieSettings ? `<a class="link-button" href="${escapeAttr(cookieSettings)}">Cookie settings</a>` : ''}${footer?.note ? `<span>${escapeHtml(footer.note)}</span>` : ''}</div>${mobileCta}</footer>`;
 }
 
 export function renderDocument(input: DocumentInput): string {
@@ -228,7 +204,7 @@ export function renderDocument(input: DocumentInput): string {
   });
   const themeCss = buildThemeCss(site.theme?.tokens, site.theme?.css);
   const isHeroFirst = blocks.some((block) => block?.type === 'hero' || block?.type === 'media_hero');
-  const pageTitle = !isHeroFirst && content.title ? `<h1 class="hf-page-title">${escapeHtml(content.title)}</h1>` : '';
+  const pageTitle = !isHeroFirst && content.title ? `<h1 class="page-title">${escapeHtml(content.title)}</h1>` : '';
   const noticeHtml = input.notice?.text
     ? `<div class="hf-notice${input.notice.error ? ' hf-notice--error' : ''}" role="status">${escapeHtml(input.notice.text)}</div>`
     : '';
@@ -255,11 +231,11 @@ export function renderDocument(input: DocumentInput): string {
   <body>
     ${header}
     ${banner}
-    <main class="hf-main" id="main">
-      <article class="hf-article">${bodyHtml}</article>
+    <main class="site-main" id="main">
+      <article class="site-article">${bodyHtml}</article>
     </main>
     ${footerHtml(site, localize)}
-    <script src="/hf-client.js" defer></script>
+    <script src="/hf-client.js?v=${escapeAttr(FRAMEWORK_VERSION)}" defer></script>
   </body>
 </html>`;
 }

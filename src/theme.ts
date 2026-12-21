@@ -20,16 +20,31 @@ const DEFAULT_TOKENS: Record<string, string> = {
 };
 
 export const LEGACY_TOKEN_ALIASES: Record<string, string> = {
+  '--brand': '--hf-color-brand',
+  '--brand-strong': '--hf-color-brand-strong',
+  '--accent': '--hf-color-accent',
   '--brand-primary': '--hf-color-brand',
   '--brand-primary-strong': '--hf-color-brand-strong',
   '--brand-accent': '--hf-color-accent',
+  '--surface': '--hf-color-surface',
   '--surface-1': '--hf-color-surface',
   '--surface-2': '--hf-color-surface-2',
   '--surface-3': '--hf-color-surface-3',
+  '--surface-card': '--hf-color-surface',
+  '--surface-page': '--hf-color-bg',
+  '--text': '--hf-color-text',
   '--text-1': '--hf-color-text',
   '--text-2': '--hf-color-text-2',
   '--text-3': '--hf-color-text-3',
+  '--text-primary': '--hf-color-text',
+  '--text-secondary': '--hf-color-text-2',
+  '--text-tertiary': '--hf-color-text-3',
+  '--text-link': '--hf-color-brand-strong',
+  '--border': '--hf-color-border',
   '--border-color': '--hf-color-border',
+  '--border-strong': '--hf-color-border',
+  '--border-subdued': '--hf-color-border',
+  '--shadow-card': '--hf-shadow-card',
   '--radius': '--hf-radius',
   '--font-family': '--hf-font'
 };
@@ -49,7 +64,9 @@ export function buildThemeCss(tokens: Record<string, string | number> | undefine
     const safe = sanitizeThemeToken(name, value);
     if (safe) merged[safe[0]] = safe[1];
   }
-  const aliases: Record<string, string> = {};
+  const aliases: Record<string, string> = {
+    '--brand-primary-subdued': 'color-mix(in srgb, var(--hf-color-brand) 10%, var(--hf-color-surface))'
+  };
   for (const [alias, target] of Object.entries(LEGACY_TOKEN_ALIASES)) {
     if (merged[target]) aliases[alias] = `var(${target})`;
   }
@@ -62,7 +79,7 @@ export function buildThemeCss(tokens: Record<string, string | number> | undefine
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/<\/?[a-z][^>]*>/gi, '')
       .replace(/expression\s*\(|javascript:/gi, '')
-      .slice(0, 20000);
+      .slice(0, 120000);
   }
   return `:root{${vars}}${BASE_CSS}${custom}`;
 }

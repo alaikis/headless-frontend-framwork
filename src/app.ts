@@ -26,27 +26,46 @@ const CACHE_DATA = 'public, max-age=0, s-maxage=120, stale-while-revalidate=600'
 const CLIENT_SCRIPT = `(function(){
   "use strict";
   function closeMenus(except){
-    document.querySelectorAll("details.hf-mobile-details[open], details.hf-lang[open]").forEach(function(details){
+    document.querySelectorAll("details.nav-drop[open], details.lang-switch[open]").forEach(function(details){
       if (details !== except) details.removeAttribute("open");
     });
   }
-  document.querySelectorAll(".hf-mobile-toggle").forEach(function(toggle){
+  function setNavOpen(header, open){
+    if (!header) return;
+    if (open) header.classList.add("nav-open");
+    else header.classList.remove("nav-open");
+    var toggle = header.querySelector(".mobile-nav-toggle");
+    if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  document.querySelectorAll(".mobile-nav-toggle").forEach(function(toggle){
     toggle.setAttribute("aria-expanded", "false");
-    var details = toggle.closest("details");
-    if (details) {
-      details.addEventListener("toggle", function(){
-        toggle.setAttribute("aria-expanded", details.hasAttribute("open") ? "true" : "false");
-        if (details.hasAttribute("open")) closeMenus(details);
-      });
-    }
+    toggle.addEventListener("click", function(){
+      var header = toggle.closest(".site-header");
+      if (!header) return;
+      var next = !header.classList.contains("nav-open");
+      setNavOpen(header, next);
+      if (next) closeMenus(null);
+    });
+  });
+  document.querySelectorAll("video.hero-video").forEach(function(video){
+    function markReady(){ video.classList.add("is-ready"); }
+    if (video.readyState >= 2) markReady();
+    video.addEventListener("loadeddata", markReady);
+    video.addEventListener("canplay", markReady);
+    video.addEventListener("playing", markReady);
   });
   document.addEventListener("keydown", function(event){
-    if (event.key === "Escape") closeMenus(null);
+    if (event.key === "Escape") {
+      closeMenus(null);
+      document.querySelectorAll(".site-header.nav-open").forEach(function(header){ setNavOpen(header, false); });
+    }
   });
   document.addEventListener("click", function(event){
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (!target.closest("details")) closeMenus(null);
+    var openHeader = document.querySelector(".site-header.nav-open");
+    if (openHeader && !target.closest(".site-header")) setNavOpen(openHeader, false);
   });
   function notice(form, text, isError){
     var el = form.querySelector("[data-hff-status]");

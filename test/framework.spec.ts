@@ -425,7 +425,7 @@ describe('headless frontend framework', () => {
     const page = await app.request('/contact', {}, env);
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toContain('class="hf-form"');
+    expect(html).toContain('class="hf-form form-grid"');
     expect(html).toContain('action="/api/hff/forms/contact"');
     expect(html).toContain('name="email"');
 
@@ -487,8 +487,11 @@ describe('headless frontend framework', () => {
     expect(html).toContain('--hf-color-surface-2:#f7f8fa');
     expect(html).toContain('--hf-color-text-2:#42454c');
     expect(html).toContain('--brand-primary:var(--hf-color-brand)');
+    expect(html).toContain('--brand:var(--hf-color-brand)');
+    expect(html).toContain('--brand-strong:var(--hf-color-brand-strong)');
     expect(html).toContain('--brand-accent:var(--hf-color-accent)');
     expect(html).toContain('--surface-2:var(--hf-color-surface-2)');
+    expect(html).toContain('--brand-primary-subdued:color-mix(');
     expect(html).toContain('.hf-probe{color:#116dff}');
     expect(html).not.toContain('<script>alert(1)</script>');
   });
@@ -533,9 +536,15 @@ describe('headless frontend framework', () => {
     expect(html).toContain('Privacy Policy');
     expect(html).toContain(`© ${new Date().getFullYear()} E2C Energy. All rights reserved.`);
     expect(html).not.toContain('{year}');
-    expect(html).toContain('hf-nav-dropdown');
-    expect(html).toContain('hf-mobile-toggle');
-    expect(html).toContain('hf-lang');
+    expect(html).toContain('site-header');
+    expect(html).toContain('site-nav');
+    expect(html).toContain('nav-drop');
+    expect(html).toContain('header-actions');
+    expect(html).toContain('mobile-nav-toggle');
+    expect(html).toContain('lang-switch');
+    expect(html).toContain('site-footer');
+    expect(html).toContain('footer-grid');
+    expect(html).toContain('mobile-cta');
     expect(html).toContain('European new energy distribution and service platform.');
   });
 
@@ -582,13 +591,23 @@ describe('headless frontend framework', () => {
     };
     const app = createApp({ fetchImpl });
     const html = await (await app.request('/', {}, env)).text();
-    expect(html).toContain('hf-media-hero--immersive');
+    expect(html).toContain('hero-immersive');
+    expect(html).toContain('hero-bg');
+    expect(html).toContain('hero-overlay');
+    expect(html).toContain('hero-3d');
+    expect(html).toContain('hero-kicker');
+    expect(html).toContain('hero-stats');
     expect(html).toContain('hero.mp4');
-    expect(html).toContain('hf-grid');
-    expect(html).toContain('hf-card--coop');
-    expect(html).toContain('hf-chips');
-    expect(html).toContain('hf-media-text');
-    expect(html).toContain('hf-cta-band--immersive-bottom');
+    expect(html).toContain('class="grid grid-4"');
+    expect(html).toContain('coop-card glass-card');
+    expect(html).toContain('glass-section');
+    expect(html).toContain('site-section--tight');
+    expect(html).toContain('capability-strip');
+    expect(html).toContain('class="split reverse"');
+    expect(html).toContain('split-media');
+    expect(html).toContain('immersive-bottom');
+    expect(html).toContain('bottom-bg');
+    expect(html).toContain('glass-card');
     expect(html).not.toContain('javascript:alert(1)');
     expect(html).toContain('hf-block-unknown');
     expect(html).toContain('Model A');
@@ -618,7 +637,9 @@ describe('headless frontend framework', () => {
     expect(script.status).toBe(200);
     expect(script.headers.get('content-type')).toContain('javascript');
     const js = await script.text();
-    expect(js).toContain('hf-mobile-toggle');
+    expect(js).toContain('mobile-nav-toggle');
+    expect(js).toContain('hero-video');
+    expect(js).toContain('is-ready');
     expect(js).not.toContain('eval(');
 
     const loginRes = await app.request('/account', { headers: { accept: 'text/html' } }, env);
