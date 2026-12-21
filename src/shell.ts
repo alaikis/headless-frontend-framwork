@@ -4,7 +4,7 @@ import { escapeHtml, escapeAttr, normalizePath, safeHref } from './security';
 import { localizeHref, localizePath, normalizeLocaleTag, supportedLocaleCodes } from './i18n';
 import { buildHead } from './seo';
 import { buildThemeCss } from './theme';
-import { normalizeBlocks, renderAppBanner, renderBlocks, localizeAllBlockHrefs } from './render-blocks';
+import { normalizeBlocks, renderAppBanner, renderBlocks, localizeAllBlockHrefs, heroImageForBlocks } from './render-blocks';
 import { translationTargetLang } from './translation';
 import { FRAMEWORK_NAME, FRAMEWORK_VERSION } from './version';
 
@@ -193,6 +193,52 @@ function translationScripts(site: SitePayload, locale: string): string {
     <script src="/hf-translation.js?v=${escapeAttr(FRAMEWORK_VERSION)}" defer></script>`;
 }
 
+function resourceHints(
+  blocks: Array<{ type?: string; props?: Record<string, unknown> }>,
+  heroImage: string,
+  showTranslation: boolean,
+  selfOrigin: string
+): string {
+  const origins = new Set<string>();
+  const addOrigin = (raw: string) => {
+    if (!raw) return;
+    try {
+      const url = new URL(raw);
+      if ((url.protocol === 'https:' || url.protocol === 'http:') && url.origin !== selfOrigin) origins.add(url.origin);
+    } catch {
+      // relative paths are already served from this origin
+    }
+  };
+  if (heroImage) addOrigin(heroImage);
+  const scan = (value: unknown, depth = 0) => {
+    if (depth > 5 || origins.size >= 3) return;
+    if (Array.isArray(value)) {
+      for (const item of value) scan(item, depth + 1);
+      return;
+    }
+    if (value && typeof value === 'object') {
+      for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+        if ((key === 'image' || key === 'src' || key === 'poster' || key === 'video') && typeof item === 'string') addOrigin(item);
+        else if (item && typeof item === 'object') scan(item, depth + 1);
+      }
+    }
+  };
+  scan(blocks);
+  const hints: string[] = [];
+  if (heroImage) {
+    hints.push(`<link rel="preload" as="image" href="${escapeAttr(heroImage)}" fetchpriority="high">`);
+  }
+  for (const origin of origins) {
+    hints.push(`<link rel="preconnect" href="${escapeAttr(origin)}">`);
+    hints.push(`<link rel="dns-prefetch" href="${escapeAttr(origin)}">`);
+  }
+  if (showTranslation) {
+    hints.push('<link rel="preconnect" href="https://api.hottol.com" crossorigin>');
+    hints.push('<link rel="dns-prefetch" href="https://api.hottol.com">');
+  }
+  return hints.join('\n    ');
+}
+
 export function renderDocument(input: DocumentInput): string {
   const { site, content, config } = input;
   const defaultLocale = normalizeLocaleTag(site.defaultLocale || 'en');
@@ -227,6 +273,13 @@ export function renderDocument(input: DocumentInput): string {
     noIndex: input.noIndex
   });
   const themeCss = buildThemeCss(site.theme?.tokens, site.theme?.css);
+  const heroImage = heroImageForBlocks(blocks);
+  const showClientTranslation =
+    input.includeTranslationClient !== false &&
+    site.translation?.enabled === true &&
+    translationTargetLang(locale) !== 'en';
+  const hints = resourceHints(blocks, heroImage, showClientTranslation, input.origin);
+  const translation = showClientTranslation ? translationScripts(site, locale) : '';
   const isHeroFirst = blocks.some((block) => ['hero', 'media_hero', 'prose', 'cookie_settings'].includes(block?.type));
   const pageTitle = !isHeroFirst && content.title ? `<h1 class="page-title">${escapeHtml(content.title)}</h1>` : '';
   const noticeHtml = input.notice?.text
@@ -245,10 +298,10 @@ export function renderDocument(input: DocumentInput): string {
     currentPath: input.path,
     localize
   });
-  const translation = input.includeTranslationClient === false ? '' : translationScripts(site, locale);
   return `<!DOCTYPE html>
 <html lang="${escapeAttr(locale)}" dir="${dir}">
   <head>
+    ${hints}
     ${head}
     <meta name="generator" content="${FRAMEWORK_NAME} ${FRAMEWORK_VERSION}">
     <style>${themeCss}</style>

@@ -336,18 +336,18 @@ export function createApp(options: AppOptions = {}) {
       status: 200,
       headers: {
         'content-type': 'application/javascript; charset=utf-8',
-        'cache-control': 'public, max-age=3600',
+        'cache-control': 'public, max-age=31536000, immutable',
         'x-headless-framework': FRAMEWORK_VERSION
       }
     });
   });
 
   app.get('/laker-translation.iife.js', (c) => {
-    return text(c, LAKER_TRANSLATION_IIFE, 'application/javascript; charset=utf-8', 'public, max-age=86400');
+    return text(c, LAKER_TRANSLATION_IIFE, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
   });
 
   app.get('/hf-translation.js', (c) => {
-    return text(c, TRANSLATION_CLIENT_JS, 'application/javascript; charset=utf-8', 'public, max-age=86400');
+    return text(c, TRANSLATION_CLIENT_JS, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
   });
 
   app.get('/robots.txt', (c) => {
@@ -669,7 +669,13 @@ export function createApp(options: AppOptions = {}) {
       if (requestPath.startsWith('/.well-known/')) {
         return html(c, buildErrorPageHtml(404, 'Not found', 'The requested resource was not found.'), 404, 'no-store');
       }
-      const boot = await loadSiteSafe(client, '', bypassCache);
+      const localeSegment = /^\/([a-zA-Z]{2}(?:-[a-zA-Z]{2})?)(?:\/|$)/.exec(requestPath)?.[1];
+      const speculativeLocale = localeSegment && localeSegment.toLowerCase() !== 'en' ? localeSegment : '';
+      const bootPromise = loadSiteSafe(client, '', bypassCache);
+      const speculativeSitePromise = speculativeLocale
+        ? loadSiteSafe(client, speculativeLocale, bypassCache).catch(() => null)
+        : null;
+      const boot = await bootPromise;
       const defaultLocale = normalizeLocaleTag(boot.defaultLocale || 'en');
       const supported = supportedLocaleCodes(boot.locales, defaultLocale);
       const detection = detectLocaleFromRequest({
@@ -682,8 +688,26 @@ export function createApp(options: AppOptions = {}) {
       });
       locale = detection.locale;
       requestPath = normalizePath(detection.path || '/');
-      site = locale === defaultLocale ? boot : await loadSiteSafe(client, locale, bypassCache).catch(() => boot);
+      const useSpeculative = Boolean(
+        speculativeSitePromise && speculativeLocale && normalizeLocaleTag(speculativeLocale) === locale && locale !== defaultLocale
+      );
+      const localeSitePromise: Promise<SitePayload> =
+        locale === defaultLocale
+          ? Promise.resolve(boot)
+          : useSpeculative
+            ? (speculativeSitePromise as Promise<SitePayload | null>).then(
+                (value) => value || loadSiteSafe(client as HeadlessClient, locale, bypassCache).catch(() => boot)
+              )
+            : loadSiteSafe(client, locale, bypassCache).catch(() => boot);
       const origin = originFor(c, config);
+      const preliminaryAuthToken =
+        readCookie(c.req.header('cookie'), boot.capabilities?.auth?.cookieName || 'hff_auth') || undefined;
+      const [siteSettled, routesResult, contentResult] = await Promise.allSettled([
+        localeSitePromise,
+        client.routes(locale, bypassCache),
+        client.content(requestPath, locale, bypassCache, preliminaryAuthToken)
+      ]);
+      site = siteSettled.status === 'fulfilled' && siteSettled.value ? siteSettled.value : boot;
       const authCookieName = site.capabilities?.auth?.cookieName || 'hff_auth';
       const authToken = readCookie(c.req.header('cookie'), authCookieName) || undefined;
       const logoutPath = normalizePath(site.capabilities?.auth?.logoutPath || '/logout');
@@ -696,11 +720,6 @@ export function createApp(options: AppOptions = {}) {
           `${authCookieName}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
         );
       }
-
-      const [routesResult, contentResult] = await Promise.allSettled([
-        client.routes(locale, bypassCache),
-        client.content(requestPath, locale, bypassCache, authToken)
-      ]);
 
       if (contentResult.status === 'rejected') {
         const error = contentResult.reason;
