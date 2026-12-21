@@ -49,7 +49,8 @@ export class HeadlessClient {
     private readonly config: ResolvedConfig,
     fetchImpl?: typeof fetch
   ) {
-    this.fetchImpl = fetchImpl ?? fetch;
+    // Workers' global fetch must be invoked with globalThis as receiver.
+    this.fetchImpl = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   private buildUrl(path: string, params: Record<string, string | number | undefined>): string {
