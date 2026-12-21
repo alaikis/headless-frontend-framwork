@@ -891,10 +891,15 @@ export function createApp(options: AppOptions = {}) {
       const origin = originFor(c, config);
       const preliminaryAuthToken =
         readCookie(c.req.header('cookie'), boot.capabilities?.auth?.cookieName || 'hff_auth') || undefined;
+      const contentQuery: Record<string, string> = {};
+      for (const key of ['brand', 'category', 'keyword']) {
+        const value = (c.req.query(key) || '').trim();
+        if (value) contentQuery[key] = value.slice(0, 100);
+      }
       const [siteSettled, routesResult, contentResult] = await Promise.allSettled([
         localeSitePromise,
         client.routes(locale, bypassCache),
-        client.content(requestPath, locale, bypassCache, preliminaryAuthToken)
+        client.content(requestPath, locale, bypassCache, preliminaryAuthToken, contentQuery)
       ]);
       site = siteSettled.status === 'fulfilled' && siteSettled.value ? siteSettled.value : boot;
       const authCookieName = site.capabilities?.auth?.cookieName || 'hff_auth';

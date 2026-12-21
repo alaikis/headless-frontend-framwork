@@ -157,7 +157,7 @@ const shopContent: ContentResponse = {
   body: { blocks: [{ type: 'rich_text', props: { body: 'Shop content.' } }] }
 };
 
-function makeFetch(options: { calls?: Map<string, number>; failContent?: boolean } = {}) {
+function makeFetch(options: { calls?: Map<string, number>; failContent?: boolean; sitePatch?: Partial<SitePayload>; contentByPath?: Record<string, ContentResponse> } = {}) {
   const calls = options.calls ?? new Map<string, number>();
   const fetchImpl: typeof fetch = async (input) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
@@ -170,16 +170,17 @@ function makeFetch(options: { calls?: Map<string, number>; failContent?: boolean
       new Response(JSON.stringify({ code: 0, msg: 'ok', data }), { status, headers: { 'content-type': 'application/json' } });
     if (endpoint === 'site') {
       const localized = locale === 'zh'
-        ? { ...baseSite, name: '演示商店', navigation: [{ label: '首页', href: '/' }, { label: '关于', href: '/about' }, { label: '商店', href: '/shop' }] }
+        ? { ...baseSite, name: '婕旂ず鍟嗗簵', navigation: [{ label: '棣栭〉', href: '/' }, { label: '鍏充簬', href: '/about' }, { label: '鍟嗗簵', href: '/shop' }] }
         : baseSite;
-      return json({ specVersion: '1.0', site: localized });
+      return json({ specVersion: '1.0', site: { ...localized, ...(options.sitePatch ?? {}) } });
     }
     if (endpoint === 'routes') {
-      return json({ routes: routes.map((route) => route.path === '/about' && locale === 'zh' ? { ...route, title: '关于' } : route) });
+      return json({ routes: routes.map((route) => route.path === '/about' && locale === 'zh' ? { ...route, title: '鍏充簬' } : route) });
     }
     if (endpoint === 'content') {
       if (options.failContent) return json({ error: 'backend down' }, 500);
       const path = url.searchParams.get('path') || '/';
+      if (options.contentByPath && options.contentByPath[path]) return json(options.contentByPath[path]);
       if (locale === 'zh' && path === '/about') {
         return json({ ...aboutContent, title: '关于我们', body: { blocks: [{ type: 'rich_text', props: { title: '我们的故事', body: '中文内容。' } }, { type: 'cards', props: { items: [{ title: '商店', href: '/shop' }] } }] } });
       }
@@ -807,5 +808,123 @@ describe('headless frontend framework', () => {
     expect(pkg.version).toBe(version);
     const ts = readFileSync(resolve(ROOT, 'src/version.ts'), 'utf8');
     expect(ts).toContain(`FRAMEWORK_VERSION = '${version}'`);
+  });
+
+  it('renders catalog blocks from CMS-configured props without hardcoded content', async () => {
+    const products: ContentResponse = {
+      path: '/products',
+      title: 'Products',
+      body: {
+        blocks: [
+          {
+            type: 'product_categories',
+            props: {
+              title: 'Categories',
+              columns: 3,
+              items: [{ title: 'Inverters', text: '12 products', href: '/products?category=inverters', cta: 'View products' }]
+            }
+          },
+          {
+            type: 'product_grid',
+            props: {
+              title: 'Available products',
+              columns: 4,
+              viewAllLabel: 'All products',
+              viewAllHref: '/products?all=1',
+              items: [
+                { title: 'SUN-5K', text: 'Deye · SKU DSK', image: 'https://cdn.example.com/sun.jpg', href: '/products/sun-5k', cta: 'View product' }
+              ]
+            }
+          },
+          {
+            type: 'brand_wall',
+            props: {
+              title: 'Brands',
+              items: [{ title: 'Deye', role: 'Tier-1', image: 'https://cdn.example.com/deye.png', href: '/products?brand=deye' }]
+            }
+          },
+          {
+            type: 'product_detail',
+            props: {
+              eyebrow: 'Product',
+              title: 'SUN-5K',
+              model: 'DSK-5K',
+              images: ['https://cdn.example.com/sun.jpg'],
+              params: [{ label: 'Brand', value: 'Deye' }],
+              description: 'Hybrid inverter\nFor residential use.',
+              showDescription: true,
+              backLabel: 'Back to catalogue',
+              backHref: '/products',
+              inquireLabel: 'Request a quote',
+              datasheetUrl: 'https://cdn.example.com/sun.pdf'
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/products': products } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/products', {}, env)).text();
+    expect(html).toContain('data-hf-block="product-categories"');
+    expect(html).toContain('Inverters');
+    expect(html).toContain('12 products');
+    expect(html).toContain('SUN-5K');
+    expect(html).toContain('All products');
+    expect(html).toContain('https://cdn.example.com/deye.png');
+    expect(html).toContain('hf-product-detail');
+    expect(html).toContain('Hybrid inverter');
+    expect(html).toContain('Request a quote');
+    expect(html).toContain('Back to catalogue');
+  });
+
+  it('renders global lead modal, cookie banner and WhatsApp float from CMS payload only', async () => {
+    const { fetchImpl } = makeFetch();
+    const app = createApp({ fetchImpl });
+    const plain = await (await app.request('/', {}, env)).text();
+    expect(plain).not.toContain('id="hf-lead-modal"');
+    expect(plain).not.toContain('id="hf-cookie-banner"');
+    expect(plain).not.toContain('id="hf-whatsapp"');
+
+    const patched = makeFetch({
+      sitePatch: {
+        leadModal: {
+          eyebrow: 'Contact sales',
+          title: 'Custom lead title',
+          submitLabel: 'Send request',
+          successMessage: 'Custom success',
+          privacyText: 'We respect privacy.',
+          privacyHref: '/privacy-policy',
+          fields: [{ name: 'email', label: 'Work email', type: 'email', required: true, placeholder: 'you@example.com' }]
+        },
+        cookieBanner: {
+          text: 'Custom cookie text',
+          policyLabel: 'Cookie policy',
+          policyHref: '/cookie-policy',
+          privacyLabel: 'Privacy',
+          privacyHref: '/privacy-policy',
+          rejectLabel: 'Decline',
+          acceptLabel: 'Agree',
+          settingsLabel: 'Manage',
+          settingsHref: '/cookie-settings'
+        },
+        whatsappFloat: {
+          enabled: true,
+          label: 'Chat',
+          items: [{ label: 'EU Sales', href: 'https://wa.me/31000000000' }]
+        }
+      }
+    });
+    const app2 = createApp({ fetchImpl: patched.fetchImpl });
+    clearHeadlessCache();
+    const html = await (await app2.request('/', {}, env)).text();
+    expect(html).toContain('Custom lead title');
+    expect(html).toContain('Send request');
+    expect(html).toContain('Work email');
+    expect(html).toContain('Custom success');
+    expect(html).toContain('Custom cookie text');
+    expect(html).toContain('Agree');
+    expect(html).toContain('Decline');
+    expect(html).toContain('https://wa.me/31000000000');
+    expect(html).not.toContain('Ready to work with us?');
   });
 });

@@ -114,6 +114,42 @@ export interface CapabilitiesConfig {
   commerce?: { enabled?: boolean; productsPath?: string; cartPath?: string; checkoutPath?: string };
 }
 
+export interface LeadModalField {
+  name: string;
+  label: string;
+  type: string;
+  required: boolean;
+  placeholder: string;
+}
+
+export interface LeadModalConfig {
+  eyebrow: string;
+  title: string;
+  submitLabel: string;
+  successMessage: string;
+  privacyText: string;
+  privacyHref: string;
+  fields: LeadModalField[];
+}
+
+export interface CookieBannerConfig {
+  text: string;
+  policyLabel: string;
+  policyHref: string;
+  privacyLabel: string;
+  privacyHref: string;
+  rejectLabel: string;
+  acceptLabel: string;
+  settingsLabel: string;
+  settingsHref: string;
+}
+
+export interface WhatsAppFloatConfig {
+  enabled: boolean;
+  label: string;
+  items: Array<{ label: string; href: string }>;
+}
+
 export interface SitePayload {
   key: string;
   name: string;
@@ -124,6 +160,9 @@ export interface SitePayload {
   blockSchema?: BlockSchemaConfig;
   translation?: SiteTranslationConfig;
   whatsapp?: { enabled: boolean; items: Array<{ label: string; href: string }> };
+  leadModal?: LeadModalConfig;
+  cookieBanner?: CookieBannerConfig;
+  whatsappFloat?: WhatsAppFloatConfig;
   header?: SiteHeader;
   navigation?: NavigationItem[];
   footer?: FooterConfig;

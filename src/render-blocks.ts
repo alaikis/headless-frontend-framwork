@@ -830,8 +830,13 @@ function renderProductGrid(props: Record<string, unknown>, ctx: RenderContext): 
     return { html: sectionWrap(ctx, 'product_grid', 'standard', `${sectionHead(props)}<p class="hf-muted-note">The product catalogue is being updated. Contact our team for current availability.</p>`, ' data-hf-block="product-grid"') };
   }
   const columns = Math.min(Math.max(Number(props.columns) || 4, 1), 4);
+  const viewAllHref = safeHref(str(props.viewAllHref));
+  const viewAllLabel = str(props.viewAllLabel).trim();
+  const viewAllHtml = viewAllHref && viewAllLabel
+    ? `<div class="cta-row hf-product-grid-more"><a class="btn btn-outline" href="${escapeHtml(ctx.localize(viewAllHref))}">${escapeHtml(viewAllLabel)}</a></div>`
+    : '';
   return {
-    html: sectionWrap(ctx, 'product_grid', 'standard', `${sectionHead(props)}<div class="hf-product-grid" style="--hf-product-cols:${columns}">${items.join('')}</div>`, ' data-hf-block="product-grid"')
+    html: sectionWrap(ctx, 'product_grid', 'standard', `${sectionHead(props)}<div class="hf-product-grid" style="--hf-product-cols:${columns}">${items.join('')}</div>${viewAllHtml}`, ' data-hf-block="product-grid"')
   };
 }
 
@@ -849,8 +854,48 @@ function renderProductDetail(props: Record<string, unknown>, ctx: RenderContext)
     .filter(Boolean);
   const datasheet = safeHref(str(props.datasheetUrl));
   const video = safeHref(str(props.videoUrl));
+  const descriptionLines = str(props.description)
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const showDescription = props.showDescription !== false && props.showDescription !== 'no';
+  const descriptionHtml = showDescription && descriptionLines.length
+    ? `<div class="hf-product-description">${descriptionLines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</div>`
+    : '';
+  const highlights = Array.isArray(props.highlights) ? (props.highlights as unknown[]).map((item) => str(item).trim()).filter(Boolean) : [];
+  const highlightsHtml = highlights.length
+    ? `<ul class="hf-product-highlights">${highlights.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`
+    : '';
+  const backHref = safeHref(str(props.backHref)) || '/products';
+  const backLabel = str(props.backLabel).trim() || 'Back to products';
+  const inquireLabel = str(props.inquireLabel).trim() || 'Inquire Now';
+  const datasheetLabel = str(props.datasheetLabel).trim() || 'Download Datasheet';
+  const videoLabel = str(props.videoLabel).trim() || 'Watch Video';
+  const videoFallback = str(props.videoFallback).trim() || 'Video coming soon';
   return {
-    html: `<section class="site-section hf-product-detail-section" data-hf-block="product-detail"><div class="container"><div class="hf-product-detail"><div class="hf-product-gallery">${mainImage ? `<img class="hf-product-main-image" src="${escapeHtml(mainImage)}" alt="${escapeAttr(title)}" loading="eager">` : '<div class="hf-product-placeholder hf-product-placeholder--large">E2C</div>'}<div class="hf-product-thumbs">${images.length ? images.map((image, index) => `<button type="button" class="hf-product-thumb${index === 0 ? ' is-active' : ''}" data-hf-gallery-thumb="${escapeHtml(image)}"><img src="${escapeHtml(image)}" alt="" loading="lazy"></button>`).join('') : ''}</div></div><div class="hf-product-info">${str(props.eyebrow) ? `<p class="eyebrow">${escapeHtml(str(props.eyebrow))}</p>` : ''}<h1>${escapeHtml(title)}</h1>${str(props.model) ? `<p class="hf-product-model">${escapeHtml(str(props.model))}</p>` : ''}${params.length ? `<table class="hf-spec-table"><tbody>${params.join('')}</tbody></table>` : ''}<div class="hf-product-actions"><button type="button" class="btn btn-outline" data-open-lead-modal data-lead-subject="Stock check: ${escapeAttr(title)}">${escapeHtml(str(props.stockLabel) || 'Check Stock')}</button><button type="button" class="btn" data-open-lead-modal data-lead-subject="Inquiry: ${escapeAttr(title)}">Inquire Now</button></div><div class="hf-product-resources">${datasheet ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(datasheet))}">Download Datasheet</a>` : ''}${video ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(video)}" target="_blank" rel="noopener">Watch Video</a>` : '<span class="hf-muted-note">Video coming soon</span>'}</div></div></div></div></section>`
+    html: `<section class="site-section hf-product-detail-section" data-hf-block="product-detail"><div class="container"><p class="hf-product-back"><a href="${escapeHtml(ctx.localize(backHref))}">&larr; ${escapeHtml(backLabel)}</a></p><div class="hf-product-detail"><div class="hf-product-gallery">${mainImage ? `<img class="hf-product-main-image" src="${escapeHtml(mainImage)}" alt="${escapeAttr(title)}" loading="eager">` : '<div class="hf-product-placeholder hf-product-placeholder--large">E2C</div>'}<div class="hf-product-thumbs">${images.length ? images.map((image, index) => `<button type="button" class="hf-product-thumb${index === 0 ? ' is-active' : ''}" data-hf-gallery-thumb="${escapeHtml(image)}"><img src="${escapeHtml(image)}" alt="" loading="lazy"></button>`).join('') : ''}</div></div><div class="hf-product-info">${str(props.eyebrow) ? `<p class="eyebrow">${escapeHtml(str(props.eyebrow))}</p>` : ''}<h1>${escapeHtml(title)}</h1>${str(props.model) ? `<p class="hf-product-model">${escapeHtml(str(props.model))}</p>` : ''}${params.length ? `<table class="hf-spec-table"><tbody>${params.join('')}</tbody></table>` : ''}${descriptionHtml}${highlightsHtml}<div class="hf-product-actions"><button type="button" class="btn btn-outline" data-open-lead-modal data-lead-subject="Stock check: ${escapeAttr(title)}">${escapeHtml(str(props.stockLabel) || 'Check Stock')}</button><button type="button" class="btn" data-open-lead-modal data-lead-subject="Inquiry: ${escapeAttr(title)}">${escapeHtml(inquireLabel)}</button></div><div class="hf-product-resources">${datasheet ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(datasheet))}">${escapeHtml(datasheetLabel)}</a>` : ''}${video ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(video)}" target="_blank" rel="noopener">${escapeHtml(videoLabel)}</a>` : `<span class="hf-muted-note">${escapeHtml(videoFallback)}</span>`}</div></div></div></div></section>`
+  };
+}
+
+function renderProductCategories(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const items = arr(props.items)
+    .map((item) => {
+      const row = record(item);
+      const title = str(row.title ?? row.name).trim();
+      if (!title) return '';
+      const href = safeHref(str(row.href));
+      const text = str(row.text).trim();
+      const cta = str(row.cta).trim() || 'View products';
+      const inner = `<h3>${escapeHtml(title)}</h3>${text ? `<p>${escapeHtml(text)}</p>` : ''}${href ? `<span class="hf-product-link">${escapeHtml(cta)} &rarr;</span>` : ''}`;
+      return href
+        ? `<a class="hf-product-category" href="${escapeHtml(ctx.localize(href))}">${inner}</a>`
+        : `<div class="hf-product-category">${inner}</div>`;
+    })
+    .filter(Boolean);
+  if (items.length === 0) return { html: '' };
+  const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 6);
+  return {
+    html: sectionWrap(ctx, 'product_categories', 'standard', `${sectionHead(props)}<div class="hf-product-categories" style="--hf-product-cols:${columns}">${items.join('')}</div>`, ' data-hf-block="product-categories"')
   };
 }
 
@@ -948,6 +993,9 @@ export function renderBlocks(
           break;
         case 'product_detail':
           result = renderProductDetail(props, ctx);
+          break;
+        case 'product_categories':
+          result = renderProductCategories(props, ctx);
           break;
         case 'map_embed':
           result = renderMapEmbed(props);

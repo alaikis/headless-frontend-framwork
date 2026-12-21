@@ -172,6 +172,43 @@ function footerHtml(site: SitePayload, localize: (href: string) => string): stri
   return `<footer class="site-footer"><div class="footer-grid">${brandBlock}${colsHtml}</div><div class="footer-bottom"><span>${escapeHtml(copyright)}</span>${legalLinks ? `<span class="footer-legal">${legalLinks}</span>` : ''}${cookieSettings ? `<a class="link-button" href="${escapeAttr(cookieSettings)}">Cookie settings</a>` : ''}${footer?.note ? `<span>${escapeHtml(footer.note)}</span>` : ''}</div>${mobileCta}</footer>`;
 }
 
+function leadModalHtml(site: SitePayload, localize: (href: string) => string): string {
+  const lead = site.leadModal;
+  if (!lead) return '';
+  const fields = (lead.fields || [])
+    .map((field) => {
+      const name = escapeAttr(field.name);
+      const placeholder = field.placeholder ? ` placeholder="${escapeAttr(field.placeholder)}"` : '';
+      const required = field.required ? ' required' : '';
+      if (field.type === 'textarea') {
+        return `<label style="grid-column:1/-1">${escapeHtml(field.label)}<textarea name="${name}" rows="4"${required}${placeholder}></textarea></label>`;
+      }
+      const type = field.type === 'email' || field.type === 'tel' || field.type === 'url' ? field.type : 'text';
+      return `<label>${escapeHtml(field.label)}<input type="${type}" name="${name}"${required}${placeholder}></label>`;
+    })
+    .join('');
+  const privacy = lead.privacyText
+    ? `<p class="muted" style="font-size:12px">${escapeHtml(lead.privacyText)} <a href="${escapeAttr(localize(safeHref(lead.privacyHref) || '/privacy-policy'))}">Privacy Policy</a>.</p>`
+    : '';
+  return `<div class="hf-lead-modal" id="hf-lead-modal" hidden><div class="hf-lead-backdrop" data-close-lead-modal></div><div class="hf-lead-dialog" role="dialog" aria-modal="true" aria-labelledby="hf-lead-title"><button type="button" class="hf-lead-close" aria-label="Close" data-close-lead-modal>×</button>${lead.eyebrow ? `<p class="eyebrow">${escapeHtml(lead.eyebrow)}</p>` : ''}<h2 id="hf-lead-title">${escapeHtml(lead.title)}</h2><form class="hf-form hf-lead-form" method="post" action="/api/hff/forms/lead" data-success-message="${escapeAttr(lead.successMessage)}"><input type="hidden" name="inquiry_type" value="lead"><input type="hidden" name="lead_source" value=""><div class="form-grid">${fields}</div><button class="btn" type="submit">${escapeHtml(lead.submitLabel)}</button>${privacy}<div data-hff-status role="status"></div></form></div></div>`;
+}
+
+function whatsappHtml(site: SitePayload, localize: (href: string) => string): string {
+  const source = site.whatsappFloat ?? site.whatsapp;
+  if (!source || source.enabled === false || !Array.isArray(source.items) || source.items.length === 0) return '';
+  const label = 'label' in source && source.label ? source.label : 'WhatsApp';
+  const items = source.items
+    .map((item) => `<a class="hf-whatsapp-link" href="${escapeAttr(localize(safeHref(item.href) || '/contact'))}" target="_blank" rel="noopener">${escapeHtml(item.label)}</a>`)
+    .join('');
+  return `<div class="hf-whatsapp" id="hf-whatsapp"><button type="button" class="hf-whatsapp-toggle" aria-expanded="false" aria-label="${escapeAttr(label)}"><span aria-hidden="true">WA</span></button><div class="hf-whatsapp-menu">${items}</div></div>`;
+}
+
+function cookieBannerHtml(site: SitePayload, localize: (href: string) => string): string {
+  const banner = site.cookieBanner;
+  if (!banner) return '';
+  return `<div class="hf-cookie-banner" id="hf-cookie-banner" hidden><p>${escapeHtml(banner.text)} <a href="${escapeAttr(localize(safeHref(banner.policyHref) || '/cookie-policy'))}">${escapeHtml(banner.policyLabel)}</a> · <a href="${escapeAttr(localize(safeHref(banner.privacyHref) || '/privacy-policy'))}">${escapeHtml(banner.privacyLabel)}</a></p><div class="hf-cookie-actions"><button type="button" class="btn btn-outline btn-sm" data-cookie-action="reject">${escapeHtml(banner.rejectLabel)}</button><button type="button" class="btn btn-sm" data-cookie-action="accept">${escapeHtml(banner.acceptLabel)}</button><a class="hf-cookie-settings" href="${escapeAttr(localize(safeHref(banner.settingsHref) || '/cookie-settings'))}">${escapeHtml(banner.settingsLabel)}</a></div></div>`;
+}
+
 function translationScripts(site: SitePayload, locale: string): string {
   const config = site.translation;
   if (!config || config.enabled !== true) return '';
@@ -320,12 +357,9 @@ export function renderDocument(input: DocumentInput): string {
     currentPath: input.path,
     localize
   });
-  const leadModal = `<div class="hf-lead-modal" id="hf-lead-modal" hidden><div class="hf-lead-backdrop" data-close-lead-modal></div><div class="hf-lead-dialog" role="dialog" aria-modal="true" aria-labelledby="hf-lead-title"><button type="button" class="hf-lead-close" aria-label="Close" data-close-lead-modal>×</button><p class="eyebrow">Get in touch</p><h2 id="hf-lead-title">Ready to work with us?</h2><form class="hf-form hf-lead-form" method="post" action="/api/hff/forms/lead" data-success-message="Thank you! Our team will contact you within 24 hours."><input type="hidden" name="inquiry_type" value="lead"><input type="hidden" name="lead_source" value=""><div class="form-grid"><label>Name<input name="name" required placeholder="Your name"></label><label>Company<input name="company" required placeholder="Company name"></label><label>Email<input type="email" name="email" required placeholder="you@company.com"></label><label>WhatsApp<input name="whatsapp" placeholder="+31 ..."></label><label style="grid-column:1/-1">Message<textarea name="message" rows="4" required placeholder="How can we help?"></textarea></label></div><button class="btn" type="submit">Submit</button><p class="muted" style="font-size:12px">By submitting this form you agree to our <a href="${escapeAttr(localize('/privacy-policy'))}">Privacy Policy</a>.</p><div data-hff-status role="status"></div></form></div></div>`;
-  const whatsappItems = site.whatsapp?.enabled && Array.isArray(site.whatsapp.items)
-    ? site.whatsapp.items.map((item) => `<a class="hf-whatsapp-link" href="${escapeAttr(localize(safeHref(item.href) || '/contact'))}" target="_blank" rel="noopener">${escapeHtml(item.label)}</a>`).join('')
-    : '';
-  const whatsapp = whatsappItems ? `<div class="hf-whatsapp" id="hf-whatsapp"><button type="button" class="hf-whatsapp-toggle" aria-expanded="false" aria-label="WhatsApp"><span aria-hidden="true">WA</span></button><div class="hf-whatsapp-menu">${whatsappItems}</div></div>` : '';
-  const cookieBanner = `<div class="hf-cookie-banner" id="hf-cookie-banner" hidden><p>We use cookies to improve your browsing experience and analyse site traffic. Read our <a href="${escapeAttr(localize('/cookie-policy'))}">Cookie Policy</a> and <a href="${escapeAttr(localize('/privacy-policy'))}">Privacy Policy</a>.</p><div class="hf-cookie-actions"><button type="button" class="btn btn-outline btn-sm" data-cookie-action="reject">Reject non-essential</button><button type="button" class="btn btn-sm" data-cookie-action="accept">Accept all</button><a class="hf-cookie-settings" href="${escapeAttr(localize('/cookie-settings'))}">Settings</a></div></div>`;
+  const leadModal = leadModalHtml(site, localize);
+  const whatsapp = whatsappHtml(site, localize);
+  const cookieBanner = cookieBannerHtml(site, localize);
   return `<!DOCTYPE html>
 <html lang="${escapeAttr(locale)}" dir="${dir}">
   <head>

@@ -181,8 +181,18 @@ export class HeadlessClient {
     return this.get<RoutesResponse>('/routes', { locale }, { bypassCache });
   }
 
-  content(path: string, locale: string, bypassCache = false, authToken?: string): Promise<ContentResponse> {
-    return this.get<ContentResponse>('/content', { path, locale }, { bypassCache: bypassCache || Boolean(authToken), authToken });
+  content(
+    path: string,
+    locale: string,
+    bypassCache = false,
+    authToken?: string,
+    query: Record<string, string | undefined> = {}
+  ): Promise<ContentResponse> {
+    return this.get<ContentResponse>(
+      '/content',
+      { path, locale, ...query },
+      { bypassCache: bypassCache || Boolean(authToken), authToken }
+    );
   }
 
   search(query: string, locale: string, page = 1): Promise<SearchResponse> {
