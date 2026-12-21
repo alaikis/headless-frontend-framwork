@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "headless-frontend-framework",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "HEADLESS_API_ORIGIN": "https://api.example.com",
+    "HEADLESS_SITE": "www",
+    "HEADLESS_SPEC_VERSION": "1.0",
+    "PUBLIC_ORIGIN": "",
+    "SEO_INDEXING": "true",
+    "HEADLESS_CACHE_TTL": "60",
+    "HEADLESS_TIMEOUT_MS": "8000",
+    "HEADLESS_LLMS_FULL_MAX_ROUTES": "40"
+  }
+}

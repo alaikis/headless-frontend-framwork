@@ -1,0 +1,24 @@
+{
+  "name": "headless-frontend-framework",
+  "version": "1.00.000",
+  "private": true,
+  "type": "module",
+  "description": "Headless loading framework for SEO/GEO/ASO-ready SSR webapps",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:worker": "wrangler deploy --dry-run --outdir dist",
+    "build": "pnpm build:worker",
+    "bump": "node scripts/bump-version.mjs"
+  },
+  "dependencies": {
+    "hono": "^4.9.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250906.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.0",
+    "wrangler": "^4.30.0"
+  }
+}

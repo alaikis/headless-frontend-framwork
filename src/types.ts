@@ -1,0 +1,162 @@
+export interface LocaleInfo {
+  code: string;
+  label?: string;
+  dir?: 'ltr' | 'rtl' | 'auto';
+}
+
+export interface SeoConfig {
+  titleTemplate?: string;
+  defaultTitle?: string;
+  description?: string;
+  keywords?: string[];
+  ogImage?: string;
+  logo?: string;
+  sameAs?: string[];
+  twitterHandle?: string;
+  themeColor?: string;
+  robots?: string;
+  organizationName?: string;
+  organizationType?: string;
+}
+
+export interface NavigationItem {
+  label: string;
+  href: string;
+  children?: NavigationItem[];
+}
+
+export interface FooterColumn {
+  title: string;
+  links: { label: string; href: string }[];
+}
+
+export interface FooterConfig {
+  columns?: FooterColumn[];
+  copyright?: string;
+  note?: string;
+}
+
+export interface AsoConfig {
+  appName?: string;
+  iosAppId?: string;
+  androidPackage?: string;
+  deepLinkScheme?: string;
+  storeUrls?: { ios?: string; android?: string };
+  smartBanner?: {
+    enabled?: boolean;
+    title?: string;
+    rating?: number;
+    reviews?: number;
+    price?: string;
+  };
+  manifest?: Record<string, unknown>;
+  appleAppSiteAssociation?: Record<string, unknown>;
+  androidAssetLinks?: unknown[];
+}
+
+export interface ThemeConfig {
+  tokens?: Record<string, string | number>;
+  css?: string;
+}
+
+export interface SitePayload {
+  key: string;
+  name: string;
+  defaultLocale: string;
+  locales?: LocaleInfo[];
+  seo?: SeoConfig;
+  theme?: ThemeConfig;
+  navigation?: NavigationItem[];
+  footer?: FooterConfig;
+  aso?: AsoConfig;
+}
+
+export interface SiteResponse {
+  specVersion?: string;
+  site: SitePayload;
+}
+
+export interface RouteEntry {
+  path: string;
+  title?: string;
+  type?: string;
+  ref?: string;
+  description?: string;
+  noIndex?: boolean;
+  changefreq?: string;
+  priority?: number;
+  lastmod?: string;
+  alternates?: { locale: string; path: string }[];
+}
+
+export interface RoutesResponse {
+  routes: RouteEntry[];
+}
+
+export interface SeoOverride {
+  title?: string;
+  description?: string;
+  canonical?: string;
+  noIndex?: boolean;
+  robots?: string;
+  ogImage?: string;
+  ogType?: string;
+  twitterCard?: string;
+  keywords?: string[];
+  jsonLd?: unknown[];
+}
+
+export interface Block {
+  id?: string;
+  type: string;
+  props?: Record<string, unknown>;
+  children?: Block[];
+}
+
+export interface ContentBody {
+  blocks?: Block[];
+  content?: Block[];
+}
+
+export interface ContentResponse {
+  path?: string;
+  locale?: string;
+  title?: string;
+  description?: string;
+  excerpt?: string;
+  seo?: SeoOverride;
+  body?: ContentBody | Block[];
+  publishedAt?: string;
+  updatedAt?: string;
+  jsonLd?: unknown[];
+  alternates?: { locale: string; path: string }[];
+}
+
+export interface SearchItem {
+  title: string;
+  url: string;
+  excerpt?: string;
+}
+
+export interface SearchResponse {
+  items?: SearchItem[];
+  total?: number;
+}
+
+export interface HeadlessEnvelope<T> {
+  code?: number;
+  msg?: string;
+  data?: T;
+  [key: string]: unknown;
+}
+
+export interface Env {
+  HEADLESS_API_ORIGIN: string;
+  HEADLESS_SITE?: string;
+  HEADLESS_SPEC_VERSION?: string;
+  PUBLIC_ORIGIN?: string;
+  SEO_INDEXING?: string;
+  HEADLESS_CACHE_TTL?: string;
+  HEADLESS_TIMEOUT_MS?: string;
+  HEADLESS_LLMS_FULL_MAX_ROUTES?: string;
+}

@@ -1,0 +1,393 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { clearHeadlessCache } from '../src/client';
+import type { Env, SitePayload, ContentResponse, RouteEntry } from '../src/types';
+
+const ROOT = resolve(__dirname, '..');
+
+const baseSite: SitePayload = {
+  key: 'demo',
+  name: 'Demo Store',
+  defaultLocale: 'en',
+  locales: [
+    { code: 'en', label: 'English' },
+    { code: 'zh', label: '中文' }
+  ],
+  seo: {
+    titleTemplate: '{title} · Demo Store',
+    defaultTitle: 'Demo Store',
+    description: 'Demo store description',
+    keywords: ['demo', 'store'],
+    ogImage: 'https://cdn.example.com/og.jpg',
+    logo: '/logo.png',
+    themeColor: '#00b96b',
+    sameAs: ['https://x.com/demo'],
+    twitterHandle: '@demo'
+  },
+  theme: {
+    tokens: {
+      '--hf-color-brand': '#00b96b',
+      '--hf-color-text': '#111111',
+      '--hf-font': 'Inter, sans-serif',
+      'bad-token': 'red',
+      '--hf-evil': 'red; background:url(x)'
+    }
+  },
+  navigation: [
+    { label: 'Home', href: '/' },
+    { label: 'About', href: '/about' },
+    { label: 'Shop', href: '/shop' }
+  ],
+  footer: {
+    columns: [{ title: 'Company', links: [{ label: 'About', href: '/about' }] }],
+    copyright: '© Demo Store',
+    note: 'Demo note'
+  },
+  aso: {
+    appName: 'Demo App',
+    iosAppId: '123456789',
+    androidPackage: 'com.example.demo',
+    deepLinkScheme: 'demoapp',
+    storeUrls: { ios: 'https://apps.apple.com/app/id123456789', android: 'https://play.google.com/store/apps/details?id=com.example.demo' },
+    smartBanner: { enabled: true, title: 'Get Demo App', rating: 4.8, reviews: 1200, price: 'Free' },
+    manifest: { icons: [{ src: '/icon.png', sizes: '192x192', type: 'image/png' }] },
+    appleAppSiteAssociation: { applinks: { details: [{ appIDs: ['TEAM.com.example.demo'], components: [{ '/': '/*' }] }] } },
+    androidAssetLinks: [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'com.example.demo' } }]
+  }
+};
+
+const routes: RouteEntry[] = [
+  { path: '/', title: 'Home', changefreq: 'daily', priority: 1.0 },
+  { path: '/about', title: 'About', description: 'About demo', changefreq: 'monthly', priority: 0.8 },
+  { path: '/private', title: 'Private', noIndex: true },
+  { path: '/shop', title: 'Shop', changefreq: 'weekly', priority: 0.9 }
+];
+
+const homeContent: ContentResponse = {
+  path: '/',
+  title: 'Welcome',
+  description: 'Home description',
+  publishedAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-02-01T00:00:00Z',
+  body: {
+    blocks: [
+      {
+        type: 'hero',
+        props: {
+          eyebrow: 'New season',
+          title: 'Build <b>fast</b> sites',
+          subtitle: 'Headless loading framework',
+          image: 'https://cdn.example.com/hero.jpg',
+          actions: [
+            { label: 'Get started', href: '/about' },
+            { label: 'Unsafe', href: 'javascript:alert(1)' }
+          ]
+        }
+      },
+      {
+        type: 'features',
+        props: {
+          title: 'Why us',
+          columns: 2,
+          items: [{ title: 'SEO', text: 'Server rendered' }, { title: 'GEO', text: 'LLMs ready' }]
+        }
+      },
+      {
+        type: 'faq',
+        props: {
+          title: 'FAQ',
+          items: [{ question: 'Is it fast?', answer: 'Yes, cached at edge.' }]
+        }
+      },
+      { type: 'cta', props: { title: 'Start today', text: 'Deploy anywhere', actions: [{ label: 'Contact', href: '/about' }] } },
+      { type: 'mystery_block', props: { title: 'ignored' } }
+    ]
+  }
+};
+
+const aboutContent: ContentResponse = {
+  path: '/about',
+  title: 'About us',
+  description: 'About description',
+  body: {
+    blocks: [
+      { type: 'rich_text', props: { title: 'Our story', body: 'First paragraph.\n\nSecond paragraph.' } },
+      {
+        type: 'image_text',
+        props: {
+          title: 'Built for teams',
+          text: 'Composable frontend.',
+          image: '/img/team.png',
+          imagePosition: 'right',
+          actions: [{ label: 'Contact', href: '/contact', style: 'secondary' }]
+        }
+      },
+      {
+        type: 'cards',
+        props: {
+          title: 'Links',
+          items: [{ title: 'Shop', text: 'Browse products', href: '/shop', image: '/img/shop.png' }]
+        }
+      },
+      {
+        type: 'gallery',
+        props: {
+          title: 'Gallery',
+          columns: 2,
+          items: [{ image: '/img/a.jpg', caption: 'First', href: '/shop' }, { image: '/img/b.jpg', caption: 'Second' }]
+        }
+      }
+    ]
+  }
+};
+
+const privateContent: ContentResponse = {
+  path: '/private',
+  title: 'Private page',
+  seo: { noIndex: true },
+  body: { blocks: [{ type: 'rich_text', props: { body: 'Hidden.' } }] }
+};
+
+const shopContent: ContentResponse = {
+  path: '/shop',
+  title: 'Shop',
+  body: { blocks: [{ type: 'rich_text', props: { body: 'Shop content.' } }] }
+};
+
+function makeFetch(options: { calls?: Map<string, number>; failContent?: boolean } = {}) {
+  const calls = options.calls ?? new Map<string, number>();
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+    const endpoint = (url.pathname.split('/api/headless/v1')[1] || '').replace(/^\//, '');
+    const site = url.searchParams.get('site') || '';
+    const locale = url.searchParams.get('locale') || '';
+    const key = `${endpoint}|${site}|${locale}|${url.searchParams.get('path') || url.searchParams.get('q') || ''}`;
+    calls.set(key, (calls.get(key) ?? 0) + 1);
+    const json = (data: unknown, status = 200) =>
+      new Response(JSON.stringify({ code: 0, msg: 'ok', data }), { status, headers: { 'content-type': 'application/json' } });
+    if (endpoint === 'site') {
+      const localized = locale === 'zh'
+        ? { ...baseSite, name: '演示商店', navigation: [{ label: '首页', href: '/' }, { label: '关于', href: '/about' }, { label: '商店', href: '/shop' }] }
+        : baseSite;
+      return json({ specVersion: '1.0', site: localized });
+    }
+    if (endpoint === 'routes') {
+      return json({ routes: routes.map((route) => route.path === '/about' && locale === 'zh' ? { ...route, title: '关于' } : route) });
+    }
+    if (endpoint === 'content') {
+      if (options.failContent) return json({ error: 'backend down' }, 500);
+      const path = url.searchParams.get('path') || '/';
+      if (locale === 'zh' && path === '/about') {
+        return json({ ...aboutContent, title: '关于我们', body: { blocks: [{ type: 'rich_text', props: { title: '我们的故事', body: '中文内容。' } }, { type: 'cards', props: { items: [{ title: '商店', href: '/shop' }] } }] } });
+      }
+      if (path === '/') return json(homeContent);
+      if (path === '/about') return json(aboutContent);
+      if (path === '/private') return json(privateContent);
+      if (path === '/shop') return json(shopContent);
+      return json({ error: 'not found' }, 404);
+    }
+    if (endpoint === 'search') {
+      const q = url.searchParams.get('q') || '';
+      return json({
+        items: [{ title: `Result for ${q}`, url: '/about', excerpt: 'Matching result' }],
+        total: 1
+      });
+    }
+    return json({ error: 'unknown endpoint' }, 404);
+  };
+  return { fetchImpl, calls };
+}
+
+const env: Env = {
+  HEADLESS_API_ORIGIN: 'https://api.example.com',
+  HEADLESS_SITE: 'demo',
+  HEADLESS_SPEC_VERSION: '1.0',
+  PUBLIC_ORIGIN: 'https://site.example.com',
+  SEO_INDEXING: 'true',
+  HEADLESS_CACHE_TTL: '60',
+  HEADLESS_TIMEOUT_MS: '3000',
+  HEADLESS_LLMS_FULL_MAX_ROUTES: '10'
+};
+
+describe('headless frontend framework', () => {
+  beforeEach(() => clearHeadlessCache());
+
+  it('renders SSR home with SEO, GEO, ASO and safe block HTML', async () => {
+    const { fetchImpl } = makeFetch();
+    const app = createApp({ fetchImpl });
+    const res = await app.request('/', {}, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    const html = await res.text();
+    expect(html).toContain('<html lang="en" dir="ltr">');
+    expect(html).toContain('<title>Welcome · Demo Store</title>');
+    expect(html).toContain('content="Home description"');
+    expect(html).toContain('rel="canonical" href="https://site.example.com/"');
+    expect(html).toContain('hreflang="en" href="https://site.example.com/"');
+    expect(html).toContain('hreflang="zh" href="https://site.example.com/zh"');
+    expect(html).toContain('hreflang="x-default"');
+    expect(html).toContain('property="og:title"');
+    expect(html).toContain('name="twitter:card"');
+    expect(html).toContain('application/ld+json');
+    expect(html).toContain('"@type":"Organization"');
+    expect(html).toContain('"@type":"WebSite"');
+    expect(html).toContain('"@type":"MobileApplication"');
+    expect(html).toContain('"@type":"FAQPage"');
+    expect(html).toContain('name="apple-itunes-app"');
+    expect(html).toContain('name="google-play-app"');
+    expect(html).toContain('property="al:ios:url"');
+    expect(html).toContain('property="al:android:package"');
+    expect(html).toContain('rel="manifest" href="/app.webmanifest"');
+    expect(html).toContain('<!-- unsupported block: mystery_block -->');
+    expect(html).toContain('Build &lt;b&gt;fast&lt;/b&gt; sites');
+    expect(html).not.toContain('<b>fast</b>');
+    expect(html).not.toContain('javascript:alert');
+    expect(html).toContain('--hf-color-brand:#00b96b');
+    expect(html).toContain('--hf-font:Inter, sans-serif');
+    expect(html).not.toContain('--hf-evil');
+    expect(html).toContain('class="hf-app-banner"');
+    expect(html).toContain('Get Demo App');
+    expect(res.headers.get('x-headless-framework')).toBe('1.00.000');
+  });
+
+  it('localizes locale-prefixed paths and links', async () => {
+    const calls = new Map<string, number>();
+    const { fetchImpl } = makeFetch({ calls });
+    const app = createApp({ fetchImpl });
+    const res = await app.request('/zh/about', {}, env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<html lang="zh" dir="ltr">');
+    expect(html).toContain('<title>关于我们 · Demo Store</title>');
+    expect(html).toContain('rel="canonical" href="https://site.example.com/zh/about"');
+    expect(html).toContain('href="/zh/shop"');
+    expect(html).toContain('中文内容');
+    expect(html).toContain('我们的故事');
+    expect(html).toContain('关于我们');
+    expect(calls.get('site|demo||') ?? 0).toBeGreaterThanOrEqual(1);
+    expect(calls.get('site|demo|zh|') ?? 0).toBe(1);
+    expect(calls.get('content|demo|zh|/about') ?? 0).toBe(1);
+  });
+
+  it('returns localized 404 page with noindex and shell for missing content', async () => {
+    const { fetchImpl } = makeFetch();
+    const app = createApp({ fetchImpl });
+    const res = await app.request('/missing', {}, env);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const html = await res.text();
+    expect(html).toContain('noindex, nofollow');
+    expect(html).toContain('Page not found');
+    expect(html).toContain('Demo Store');
+  });
+
+  it('serves sitemap with localized alternates and excludes noIndex routes', async () => {
+    const { fetchImpl } = makeFetch();
+    const app = createApp({ fetchImpl });
+    const res = await app.request('/sitemap.xml', {}, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/xml');
+    const xml = await res.text();
+    expect(xml).toContain('<loc>https://site.example.com/</loc>');
+    expect(xml).toContain('<loc>https://site.example.com/zh/about</loc>');
+    expect(xml).toContain('hreflang="zh"');
+    expect(xml).not.toContain('/private');
+  });
+
+  it('serves robots.txt respecting SEO_INDEXING', async () => {
+    const { fetchImpl } = makeFetch();
+    const app = createApp({ fetchImpl });
+    const ok = await (await app.request('/robots.txt', {}, env)).text();
+    expect(ok).toContain('Allow: /');
+    expect(ok).toContain('Sitemap: https://site.example.com/sitemap.xml');
+    const noIndexEnv = { ...env, SEO_INDEXING: 'false' };
+    const blocked = await (await app.request('/robots.txt', {}, noIndexEnv)).text();
+    expect(blocked).toContain('Disallow: /');
+    const homeBlocked = await app.request('/', {}, noIndexEnv);
+    const html = await homeBlocked.text();
+    expect(html).toContain('noindex, nofollow');
+  });
+
+  it('serves llms.txt and llms-full.txt for GEO', async () => {
+    const { fetchImpl } = makeFetch();
+    const app = createApp({ fetchImpl });
+    const llms = await (await app.request('/llms.txt', {}, env)).text();
+    expect(llms).toContain('# Demo Store');
+    expect(llms).toContain('- [Home](https://site.example.com/)');
+    expect(llms).toContain('About demo');
+    const full = await (await app.request('/llms-full.txt', {}, env)).text();
+    expect(full).toContain('## Content');
+    expect(full).toContain('Build <b>fast</b> sites');
+    expect(full).toContain('Is it fast?');
+  });
+
+  it('serves ASO manifest and association files', async () => {
+    const { fetchImpl } = makeFetch();
+    const app = createApp({ fetchImpl });
+    const manifestRes = await app.request('/app.webmanifest', {}, env);
+    expect(manifestRes.status).toBe(200);
+    const manifest = await manifestRes.json() as Record<string, unknown>;
+    expect(manifest.name).toBe('Demo App');
+    expect(manifest.theme_color).toBe('#00b96b');
+    const aasaRes = await app.request('/.well-known/apple-app-site-association', {}, env);
+    expect(aasaRes.status).toBe(200);
+    const aasa = await aasaRes.json() as Record<string, unknown>;
+    expect(aasa.applinks).toBeTruthy();
+    const linksRes = await app.request('/.well-known/assetlinks.json', {}, env);
+    expect(linksRes.status).toBe(200);
+    const links = await linksRes.json() as unknown[];
+    expect(Array.isArray(links)).toBe(true);
+  });
+
+  it('renders search results via optional backend search API with noindex', async () => {
+    const { fetchImpl } = makeFetch();
+    const app = createApp({ fetchImpl });
+    const res = await app.request('/search?q=demo', {}, env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Result for demo');
+    expect(html).toContain('noindex, nofollow');
+    expect(html).toContain('action="/search"');
+  });
+
+  it('caches headless responses and supports error handling', async () => {
+    const calls = new Map<string, number>();
+    const { fetchImpl } = makeFetch({ calls });
+    const app = createApp({ fetchImpl });
+    await app.request('/', {}, env);
+    await app.request('/', {}, env);
+    expect(calls.get('site|demo||') ?? 0).toBe(1);
+    expect(calls.get('routes|demo|en|') ?? 0).toBe(1);
+    expect(calls.get('content|demo|en|/') ?? 0).toBe(1);
+
+    clearHeadlessCache();
+    const failing = makeFetch({ failContent: true });
+    const failingApp = createApp({ fetchImpl: failing.fetchImpl });
+    const res = await failingApp.request('/about', {}, env);
+    expect(res.status).toBe(502);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.text()).toContain('Service unavailable');
+  });
+
+  it('serves health and validates required env', async () => {
+    const app = createApp({ fetchImpl: makeFetch().fetchImpl });
+    const health = await app.request('/health', {}, env);
+    expect(health.status).toBe(200);
+    const body = await health.json() as Record<string, unknown>;
+    expect(body.version).toBe('1.00.000');
+    expect(body.specVersion).toBe('1.0');
+    const bad = await app.request('/', {}, { HEADLESS_API_ORIGIN: '' });
+    expect(bad.status).toBe(502);
+  });
+
+  it('keeps version files consistent with the 1.00.000 scheme', () => {
+    const version = readFileSync(resolve(ROOT, 'VERSION'), 'utf8').trim();
+    expect(version).toMatch(/^\d+\.\d{2}\.\d{3}$/);
+    const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')) as { version: string };
+    expect(pkg.version).toBe(version);
+    const ts = readFileSync(resolve(ROOT, 'src/version.ts'), 'utf8');
+    expect(ts).toContain(`FRAMEWORK_VERSION = '${version}'`);
+  });
+});

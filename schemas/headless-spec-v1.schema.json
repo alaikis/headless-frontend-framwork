@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alaikis/headless-frontend-framwork/schemas/headless-spec-v1.schema.json",
+  "title": "Headless Frontend Framework Loading Standard v1",
+  "type": "object",
+  "$defs": {
+    "envelope": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "integer" },
+        "msg": { "type": "string" },
+        "data": {}
+      },
+      "required": ["code"]
+    },
+    "localeInfo": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "label": { "type": "string" },
+        "dir": { "enum": ["ltr", "rtl", "auto"] }
+      },
+      "required": ["code"]
+    },
+    "navigationItem": {
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "href": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/navigationItem" } }
+      },
+      "required": ["label", "href"]
+    },
+    "site": {
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "name": { "type": "string" },
+        "defaultLocale": { "type": "string" },
+        "locales": { "type": "array", "items": { "$ref": "#/$defs/localeInfo" } },
+        "seo": { "type": "object" },
+        "theme": {
+          "type": "object",
+          "properties": {
+            "tokens": { "type": "object", "additionalProperties": { "type": ["string", "number"] } },
+            "css": { "type": "string", "maxLength": 20000 }
+          }
+        },
+        "navigation": { "type": "array", "items": { "$ref": "#/$defs/navigationItem" } },
+        "footer": { "type": "object" },
+        "aso": { "type": "object" }
+      },
+      "required": ["key", "name", "defaultLocale"]
+    },
+    "route": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "pattern": "^/" },
+        "title": { "type": "string" },
+        "type": { "type": "string" },
+        "description": { "type": "string" },
+        "noIndex": { "type": "boolean" },
+        "changefreq": { "type": "string" },
+        "priority": { "type": "number", "minimum": 0, "maximum": 1 },
+        "lastmod": { "type": "string" },
+        "alternates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "locale": { "type": "string" }, "path": { "type": "string" } },
+            "required": ["locale", "path"]
+          }
+        }
+      },
+      "required": ["path"]
+    },
+    "block": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "props": { "type": "object" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+      },
+      "required": ["type"]
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "locale": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "excerpt": { "type": "string" },
+        "seo": { "type": "object" },
+        "body": {
+          "oneOf": [
+            { "type": "array", "items": { "$ref": "#/$defs/block" } },
+            {
+              "type": "object",
+              "properties": {
+                "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } },
+                "content": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+              }
+            }
+          ]
+        },
+        "publishedAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "jsonLd": { "type": "array" },
+        "alternates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "locale": { "type": "string" }, "path": { "type": "string" } },
+            "required": ["locale", "path"]
+          }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/envelope" },
+    {
+      "type": "object",
+      "properties": {
+        "specVersion": { "type": "string" },
+        "site": { "$ref": "#/$defs/site" },
+        "routes": { "type": "array", "items": { "$ref": "#/$defs/route" } },
+        "content": { "$ref": "#/$defs/content" },
+        "items": { "type": "array" }
+      }
+    }
+  ]
+}
