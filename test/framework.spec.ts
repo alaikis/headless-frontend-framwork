@@ -791,8 +791,9 @@ describe('headless frontend framework', () => {
     }
     const html = await (await app.request('/', {}, env)).text();
     expect(html).toContain('rel="icon"');
-    expect(html).toContain('/e2c-logo.svg?v=');
+    expect(html).toContain('/favicon.svg?v=');
     expect(html).toContain('class="site-brand-mark"');
+    expect(html).toContain('aria-label="E2C Energy"');
     expect(html).toContain('site-brand-mark--footer');
     expect(html).toContain('class="hf-route-progress"');
     expect(html).toContain('type="speculationrules"');
