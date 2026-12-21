@@ -50,11 +50,69 @@ function bgStyle(url: string): string {
   return url ? ` style="background-image:url('${cssUrl(url)}')"` : '';
 }
 
-function sectionWrap(surface: unknown, inner: string, attrs = ''): string {
-  const style = safeVariant(surface);
-  if (style === 'glass') return `<section class="site-section glass-section"${attrs}><div class="container">${inner}</div></section>`;
-  if (style === 'muted' || style === 'tight') return `<section class="site-section site-section--tight"${attrs} style="background:var(--surface-2)"><div class="container">${inner}</div></section>`;
-  return `<section class="site-section"${attrs}><div class="container">${inner}</div></section>`;
+function schemaEntry(ctx: RenderContext, blockType: string) {
+  const schema = ctx.site.blockSchema;
+  const entry = schema && typeof schema === 'object' ? schema[blockType] : undefined;
+  return entry && typeof entry === 'object' ? entry : null;
+}
+
+function schemaClass(ctx: RenderContext, blockType: string, kind: 'sectionStyles' | 'layoutClasses', key: string, fallback: string): string {
+  const entry = schemaEntry(ctx, blockType);
+  const map = entry ? entry[kind] : undefined;
+  if (map && typeof map === 'object') {
+    if (Object.prototype.hasOwnProperty.call(map, key)) {
+      const value = map[key];
+      if (typeof value === 'string') return value;
+    }
+    if (Object.prototype.hasOwnProperty.call(map, 'default')) {
+      const value = map.default;
+      if (typeof value === 'string') return value;
+    }
+  }
+  return fallback;
+}
+
+function resolveVariant(
+  ctx: RenderContext,
+  blockType: string,
+  variant: string,
+  fallbackClass: string,
+  fallbackLayout: string
+): { className: string; layout: string } {
+  const entry = schemaEntry(ctx, blockType);
+  const variants = entry?.variants;
+  if (variants && typeof variants === 'object') {
+    const key = variant && Object.prototype.hasOwnProperty.call(variants, variant)
+      ? variant
+      : Object.prototype.hasOwnProperty.call(variants, 'default')
+        ? 'default'
+        : '';
+    if (key) {
+      const raw = variants[key];
+      if (typeof raw === 'string') return { className: raw, layout: fallbackLayout };
+      if (raw && typeof raw === 'object') {
+        const className = typeof raw.class === 'string' ? raw.class : fallbackClass;
+        const layout = typeof raw.layout === 'string' && /^[a-z0-9-]{1,24}$/i.test(raw.layout) ? raw.layout : fallbackLayout;
+        return { className, layout };
+      }
+    }
+  }
+  return { className: fallbackClass, layout: fallbackLayout };
+}
+
+function sectionWrap(ctx: RenderContext, blockType: string, surface: unknown, inner: string, attrs = ''): string {
+  const style = safeVariant(surface) || 'standard';
+  const defaultClass = style === 'glass'
+    ? 'site-section glass-section'
+    : style === 'muted' || style === 'tight'
+      ? 'site-section site-section--tight'
+      : style === 'default'
+        ? 'site-section'
+        : 'site-section';
+  const resolved = schemaClass(ctx, blockType, 'sectionStyles', style, defaultClass);
+  const className = resolved || defaultClass;
+  const background = style === 'muted' || style === 'tight' ? ' style="background:var(--surface-2)"' : '';
+  return `<section class="${escapeAttr(className)}"${attrs}${background}><div class="container">${inner}</div></section>`;
 }
 
 function sectionHead(props: Record<string, unknown>): string {
@@ -138,7 +196,7 @@ function renderHero(props: Record<string, unknown>, ctx: RenderContext): Rendere
   };
 }
 
-function renderRichText(props: Record<string, unknown>): RenderedBlock {
+function renderRichText(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
   const body = props.body;
   const paragraphs: string[] = [];
   if (typeof body === 'string') {
@@ -153,11 +211,11 @@ function renderRichText(props: Record<string, unknown>): RenderedBlock {
   }
   const title = str(props.title).trim();
   return {
-    html: `<section class="site-section"><div class="container"><div class="policy-content">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${paragraphs.join('')}</div></div></section>`
+    html: sectionWrap(ctx, 'rich_text', 'standard', `<div class="policy-content">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${paragraphs.join('')}</div>`)
   };
 }
 
-function renderFeatures(props: Record<string, unknown>): RenderedBlock {
+function renderFeatures(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
   const items = arr(props.items)
     .map((item) => {
       const p = record(item);
@@ -169,19 +227,20 @@ function renderFeatures(props: Record<string, unknown>): RenderedBlock {
     .filter(Boolean);
   if (items.length === 0) return { html: '' };
   const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
+  const gridClass = schemaClass(ctx, 'features', 'layoutClasses', String(columns), columns === 4 ? 'grid grid-4' : columns === 3 ? 'grid grid-3' : 'grid');
   return {
-    html: sectionWrap('standard', `${sectionHead(props)}<div class="grid" style="--cols:${columns}">${items.join('')}</div>`)
+    html: sectionWrap(ctx, 'features', props.sectionStyle ?? 'standard', `${sectionHead(props)}<div class="${escapeAttr(gridClass)}" style="--cols:${columns}">${items.join('')}</div>`)
   };
 }
 
 function renderCta(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
   const actions = actionsHtml(props.actions, ctx, 'hero-actions');
   return {
-    html: `<section class="site-section"><div class="container"><div class="media-band"><h2>${escapeHtml(str(props.title))}</h2>${props.text ? `<p>${escapeHtml(str(props.text))}</p>` : ''}${actions}</div></div></section>`
+    html: sectionWrap(ctx, 'cta', 'standard', `<div class="media-band"><h2>${escapeHtml(str(props.title))}</h2>${props.text ? `<p>${escapeHtml(str(props.text))}</p>` : ''}${actions}</div>`)
   };
 }
 
-function renderFaq(props: Record<string, unknown>): RenderedBlock {
+function renderFaq(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
   const faq: { question: string; answer: string }[] = [];
   const items = arr(props.items)
     .map((item) => {
@@ -196,7 +255,7 @@ function renderFaq(props: Record<string, unknown>): RenderedBlock {
   if (items.length === 0) return { html: '', faq };
   const surface = props.surface ?? props.sectionStyle ?? 'standard';
   return {
-    html: sectionWrap(surface, `${sectionHead(props)}${items.join('')}`, ' data-hf-block="faq"'),
+    html: sectionWrap(ctx, 'faq', surface, `${sectionHead(props)}${items.join('')}`, ' data-hf-block="faq"'),
     faq
   };
 }
@@ -215,7 +274,7 @@ function renderGallery(props: Record<string, unknown>, ctx: RenderContext): Rend
     .filter(Boolean);
   if (items.length === 0) return { html: '' };
   return {
-    html: sectionWrap('standard', `${sectionHead(props)}<div class="gallery-strip">${items.join('')}</div>`)
+    html: sectionWrap(ctx, 'gallery', 'standard', `${sectionHead(props)}<div class="gallery-strip">${items.join('')}</div>`)
   };
 }
 
@@ -239,8 +298,10 @@ function renderMediaText(props: Record<string, unknown>, ctx: RenderContext): Re
   if (!body && !image) return { html: '' };
   const media = image ? `<div class="split-media"><img src="${escapeHtml(image)}" alt="${escapeHtml(str(props.imageAlt) || str(props.alt) || title)}" loading="lazy" decoding="async"></div>` : '';
   const text = `<div>${body}</div>`;
+  const layoutKey = mediaPosition === 'right' ? 'right' : 'left';
+  const splitClass = schemaClass(ctx, 'media_text', 'layoutClasses', layoutKey, mediaPosition === 'right' ? 'split reverse' : 'split');
   return {
-    html: sectionWrap(sectionStyle, `${headOutside && head ? head : ''}<div class="split${mediaPosition === 'right' ? ' reverse' : ''}">${media}${text}</div>`, ' data-hf-block="media-text"')
+    html: sectionWrap(ctx, 'media_text', sectionStyle, `${headOutside && head ? head : ''}<div class="${escapeAttr(splitClass)}">${media}${text}</div>`, ' data-hf-block="media-text"')
   };
 }
 
@@ -259,12 +320,13 @@ function renderCards(props: Record<string, unknown>, ctx: RenderContext): Render
     .filter(Boolean);
   if (items.length === 0) return { html: '' };
   const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
+  const gridClass = schemaClass(ctx, 'cards', 'layoutClasses', String(columns), columns === 4 ? 'grid grid-4' : columns === 3 ? 'grid grid-3' : 'grid');
   return {
-    html: sectionWrap('standard', `${sectionHead(props)}<div class="grid" style="--cols:${columns}">${items.join('')}</div>`)
+    html: sectionWrap(ctx, 'cards', props.sectionStyle ?? 'standard', `${sectionHead(props)}<div class="${escapeAttr(gridClass)}" style="--cols:${columns}">${items.join('')}</div>`)
   };
 }
 
-function renderFormBlock(props: Record<string, unknown>): RenderedBlock {
+function renderFormBlock(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
   const formKey = str(props.formKey).trim();
   if (!formKey || !/^[a-zA-Z0-9_-]{1,64}$/.test(formKey)) return { html: '' };
   const action = `/api/hff/forms/${formKey}`;
@@ -303,7 +365,7 @@ function renderFormBlock(props: Record<string, unknown>): RenderedBlock {
     .map(([key, value]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(str(value))}">`)
     .join('');
   return {
-    html: `<section class="site-section"><div class="container">${sectionHead(props)}${props.text ? `<p class="muted">${escapeHtml(str(props.text))}</p>` : ''}<form class="hf-form form-grid" method="post" action="${escapeHtml(action)}">${hidden}${fields.join('')}<button class="btn" type="submit">${escapeHtml(str(props.submitLabel) || 'Submit')}</button></form></div></section>`
+    html: sectionWrap(ctx, 'form', props.sectionStyle ?? 'standard', `${sectionHead(props)}${props.text ? `<p class="muted">${escapeHtml(str(props.text))}</p>` : ''}<form class="hf-form form-grid" method="post" action="${escapeHtml(action)}">${hidden}${fields.join('')}<button class="btn" type="submit">${escapeHtml(str(props.submitLabel) || 'Submit')}</button></form>`)
   };
 }
 
@@ -324,18 +386,36 @@ function renderMediaHero(props: Record<string, unknown>, ctx: RenderContext): Re
   const videoHtml = video
     ? `<video class="hero-video" autoplay muted loop playsinline preload="metadata"${image ? ` poster="${escapeAttr(image)}"` : ''}><source src="${escapeHtml(video)}" type="video/mp4"></video>`
     : '';
-  if (variant === 'immersive' || fadeBottom) {
+  const immersiveDefault = variant === 'immersive' || fadeBottom;
+  const resolved = resolveVariant(
+    ctx,
+    'media_hero',
+    variant,
+    immersiveDefault ? 'hero-immersive' : 'media-hero',
+    immersiveDefault ? 'immersive' : 'standard'
+  );
+  const layout = resolved.layout;
+  if (layout === 'immersive') {
     const background = image
       ? `<div class="hero-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>`
       : '<div class="hero-bg"></div>';
     const decoration = '<div class="hero-3d" aria-hidden="true"><div class="hero-3d-grid"></div><div class="hero-3d-orb hero-3d-orb--a"></div><div class="hero-3d-orb hero-3d-orb--b"></div><div class="hero-3d-ring"></div></div>';
     return {
-      html: `<section class="hero-immersive" data-hf-block="media-hero">${videoHtml}${background}<div class="hero-overlay"></div>${decoration}<div class="container">${eyebrow && !kicker ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}</div></section>`
+      html: `<section class="${escapeAttr(resolved.className || 'hero-immersive')}" data-hf-block="media-hero">${videoHtml}${background}<div class="hero-overlay"></div>${decoration}<div class="container">${eyebrow && !kicker ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}</div></section>`
     };
   }
+  const standardClass = [resolved.className || 'media-hero', compact ? 'compact' : ''].filter(Boolean).join(' ');
   return {
-    html: `<section class="media-hero${compact ? ' compact' : ''}" data-hf-block="media-hero">${videoHtml}${image ? `<div class="media-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>` : '<div class="media-bg"></div>'}<div class="media-overlay"></div><div class="container">${eyebrow ? `<p class="eyebrow" style="margin-top:16px">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}</div></section>`
+    html: `<section class="${escapeAttr(standardClass)}" data-hf-block="media-hero">${videoHtml}${image ? `<div class="media-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>` : '<div class="media-bg"></div>'}<div class="media-overlay"></div><div class="container">${eyebrow ? `<p class="eyebrow" style="margin-top:16px">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}</div></section>`
   };
+}
+
+function defaultImageCardClass(variant: string): string {
+  if (variant === 'coop') return 'coop-card glass-card';
+  if (variant === 'resource') return 'resource-card glass-card';
+  if (variant === 'info') return 'info-card';
+  if (variant === 'glass') return 'solution-card glass-card';
+  return 'image-card';
 }
 
 function renderImageCards(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
@@ -345,7 +425,10 @@ function renderImageCards(props: Record<string, unknown>, ctx: RenderContext): R
   const cards = source
     .map((item) => {
       const p = record(item);
-      const cardVariant = variant;
+      const cardVariant = safeVariant(p.variant) || variant;
+      const resolvedCard = resolveVariant(ctx, 'image_cards', cardVariant, defaultImageCardClass(cardVariant), cardVariant);
+      const cardLayout = resolvedCard.layout || cardVariant;
+      const cardClass = resolvedCard.className;
       const image = safeImageUrl(str(p.image));
       const cardTitle = str(p.title).trim();
       const cardEyebrow = str(p.eyebrow).trim();
@@ -364,41 +447,51 @@ function renderImageCards(props: Record<string, unknown>, ctx: RenderContext): R
       const subtitleHtml = cardSubtitle ? `<strong>${escapeHtml(cardSubtitle)}</strong>` : '';
       const textHtml = text ? `<p>${escapeHtml(text)}</p>` : '';
       const noteHtml = note ? `<div class="price-note">${escapeHtml(note)}</div>` : '';
-      if (cardVariant === 'coop') {
-        return `<article class="coop-card glass-card" data-hf-card="coop">${media}${cardEyebrow ? `<span class="role">${escapeHtml(cardEyebrow)}</span>` : ''}${titleHtml}${subtitleHtml}${textHtml}${noteHtml}${bullets}${links}${next}</article>`;
+      const cls = escapeAttr(cardClass || defaultImageCardClass(cardVariant));
+      if (cardLayout === 'coop') {
+        return `<article class="${cls}" data-hf-card="coop">${media}${cardEyebrow ? `<span class="role">${escapeHtml(cardEyebrow)}</span>` : ''}${titleHtml}${subtitleHtml}${textHtml}${noteHtml}${bullets}${links}${next}</article>`;
       }
-      if (cardVariant === 'resource') {
-        return `<article class="resource-card glass-card" data-hf-card="resource">${media}${str(p.badge) ? `<span class="badge">${escapeHtml(str(p.badge))}</span>` : ''}${eyebrowHtml}${titleHtml}${textHtml}${links}${!links && safeHref(str(p.href)) ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View resources')}</a>` : ''}</article>`;
+      if (cardLayout === 'resource') {
+        return `<article class="${cls}" data-hf-card="resource">${media}${str(p.badge) ? `<span class="badge">${escapeHtml(str(p.badge))}</span>` : ''}${eyebrowHtml}${titleHtml}${textHtml}${links}${!links && safeHref(str(p.href)) ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View resources')}</a>` : ''}</article>`;
       }
-      if (cardVariant === 'info') {
-        return `<article class="info-card" data-hf-card="info">${media}${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${bullets}${noteHtml}${links}${!links && safeHref(str(p.href)) ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View')}</a>` : ''}</article>`;
+      if (cardLayout === 'info') {
+        return `<article class="${cls}" data-hf-card="info">${media}${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${bullets}${noteHtml}${links}${!links && safeHref(str(p.href)) ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View')}</a>` : ''}</article>`;
       }
-      if (cardVariant === 'glass') {
-        return `<article class="solution-card glass-card" data-hf-card="glass">${media}${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${noteHtml}${bullets}${links}${next}</article>`;
+      if (cardLayout === 'glass') {
+        return `<article class="${cls}" data-hf-card="glass">${media}${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${noteHtml}${bullets}${links}${next}</article>`;
       }
-      return `<article class="image-card" data-hf-card="image">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<div class="image-card-body">${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${bullets}${noteHtml}${links}${!links ? next : ''}</div></article>`;
+      return `<article class="${cls}" data-hf-card="image">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<div class="image-card-body">${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${bullets}${noteHtml}${links}${!links ? next : ''}</div></article>`;
     })
     .filter(Boolean);
   if (cards.length === 0) return { html: '' };
   const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
-  const gridClass = columns === 4 ? 'grid grid-4' : columns === 3 ? 'grid grid-3' : 'grid';
+  const gridFallback = columns === 4 ? 'grid grid-4' : columns === 3 ? 'grid grid-3' : 'grid';
+  const gridClass = schemaClass(ctx, 'image_cards', 'layoutClasses', String(columns), gridFallback);
   const gallery = galleryHtml(props.gallery, ctx, 24);
   const buttons = actionsHtml(props.actions, ctx, 'cta-row', '');
   return {
-    html: sectionWrap(sectionStyle, `${sectionHead(props)}<div class="${gridClass}" style="--cols:${columns}">${cards.join('')}</div>${gallery}${buttons}`, ' data-hf-block="image-cards"')
+    html: sectionWrap(ctx, 'image_cards', sectionStyle, `${sectionHead(props)}<div class="${escapeAttr(gridClass)}" style="--cols:${columns}">${cards.join('')}</div>${gallery}${buttons}`, ' data-hf-block="image-cards"')
   };
 }
 
 function renderChips(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
   const variant = safeVariant(props.variant) || 'capability';
   const surface = props.surface ?? props.sectionStyle ?? 'standard';
+  const resolved = resolveVariant(
+    ctx,
+    'chips',
+    variant,
+    variant === 'brand' ? 'brand-wall' : 'capability-strip',
+    variant === 'brand' ? 'brand' : 'capability'
+  );
+  const chipLayout = resolved.layout;
   const items = arr(props.items)
     .map((item) => {
       const p = record(item);
       const label = str(p.label ?? p.title ?? p.text ?? (typeof item === 'string' ? item : '')).trim();
       if (!label) return '';
       const href = safeHref(str(p.href));
-      if (variant === 'brand') {
+      if (chipLayout === 'brand') {
         return href
           ? `<a class="brand-chip" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(label)}</a>`
           : `<span class="brand-chip">${escapeHtml(label)}</span>`;
@@ -407,13 +500,11 @@ function renderChips(props: Record<string, unknown>, ctx: RenderContext): Render
     })
     .filter(Boolean);
   if (items.length === 0) return { html: '' };
-  const listHtml = variant === 'brand'
-    ? `<div class="brand-wall">${items.join('')}</div>`
-    : `<div class="capability-strip">${items.join('')}</div>`;
+  const listHtml = `<div class="${escapeAttr(resolved.className || (chipLayout === 'brand' ? 'brand-wall' : 'capability-strip'))}">${items.join('')}</div>`;
   const gallery = galleryHtml(props.gallery, ctx, 28);
   const buttons = actionsHtml(props.actions, ctx, 'cta-row', '');
   return {
-    html: sectionWrap(surface, `${sectionHead(props)}${listHtml}${gallery}${buttons}`, ' data-hf-block="chips"')
+    html: sectionWrap(ctx, 'chips', surface, `${sectionHead(props)}${listHtml}${gallery}${buttons}`, ' data-hf-block="chips"')
   };
 }
 
@@ -422,16 +513,23 @@ function renderCtaBand(props: Record<string, unknown>, ctx: RenderContext): Rend
   const image = safeImageUrl(str(props.image));
   const title = str(props.title).trim();
   const text = str(props.text).trim();
-  if (variant === 'immersive-bottom') {
+  const resolved = resolveVariant(
+    ctx,
+    'cta_band',
+    variant,
+    variant === 'immersive-bottom' ? 'immersive-bottom' : 'media-band',
+    variant === 'immersive-bottom' ? 'immersive-bottom' : 'media-band'
+  );
+  if (resolved.layout === 'immersive-bottom') {
     const actions = actionsHtml(props.actions, ctx, 'hero-actions', '', true);
     const bg = `<div class="bottom-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>`;
     return {
-      html: `<section class="immersive-bottom" data-hf-block="cta-band">${bg}<div class="bottom-overlay"></div><div class="container"><div class="glass-card">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div></div></section>`
+      html: `<section class="${escapeAttr(resolved.className || 'immersive-bottom')}" data-hf-block="cta-band">${bg}<div class="bottom-overlay"></div><div class="container"><div class="glass-card">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div></div></section>`
     };
   }
   const actions = actionsHtml(props.actions, ctx, 'hero-actions');
   return {
-    html: `<section class="site-section" data-hf-block="cta-band"><div class="container"><div class="media-band">${image ? `<div class="band-bg"${bgStyle(image)}></div>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div></div></section>`
+    html: sectionWrap(ctx, 'cta_band', 'standard', `<div class="${escapeAttr(resolved.className || 'media-band')}">${image ? `<div class="band-bg"${bgStyle(image)}></div>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div>`, ' data-hf-block="cta-band"')
   };
 }
 
@@ -478,16 +576,16 @@ export function renderBlocks(
           result = renderCtaBand(props, ctx);
           break;
         case 'rich_text':
-          result = renderRichText(props);
+          result = renderRichText(props, ctx);
           break;
         case 'features':
-          result = renderFeatures(props);
+          result = renderFeatures(props, ctx);
           break;
         case 'cta':
           result = renderCta(props, ctx);
           break;
         case 'faq':
-          result = renderFaq(props);
+          result = renderFaq(props, ctx);
           break;
         case 'gallery':
           result = renderGallery(props, ctx);
@@ -496,7 +594,7 @@ export function renderBlocks(
           result = renderCards(props, ctx);
           break;
         case 'form':
-          result = renderFormBlock(props);
+          result = renderFormBlock(props, ctx);
           break;
         default:
           result = { html: `<div class="hf-block-unknown" role="note">Unsupported block: ${escapeHtml(block.type)}</div><!-- unsupported block: ${escapeHtml(block.type)} -->` };

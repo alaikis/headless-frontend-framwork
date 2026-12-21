@@ -102,6 +102,29 @@
             "ctaSecondary": { "$ref": "#/$defs/headerLink" }
           }
         },
+        "blockSchema": {
+          "type": "object",
+          "description": "CMS-configurable block variant/layout class mappings (theme_json.blockSchema)",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "variants": { "type": "object" },
+              "sectionStyles": { "type": "object", "additionalProperties": { "type": "string" } },
+              "layoutClasses": { "type": "object", "additionalProperties": { "type": "string" } }
+            }
+          }
+        },
+        "translation": {
+          "type": "object",
+          "description": "Translation capability config (CMS settings_json.translation)",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "token": { "type": "string" },
+            "senseId": { "type": "string" },
+            "fingerprint": { "type": "string" }
+          },
+          "required": ["enabled", "token", "senseId"]
+        },
         "aso": { "type": "object" },
         "capabilities": { "type": "object" }
       },

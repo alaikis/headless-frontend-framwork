@@ -647,6 +647,86 @@ describe('headless frontend framework', () => {
     expect(loginRes.headers.get('location')).toBe('/login?returnTo=%2Faccount');
   });
 
+  it('applies configurable blockSchema variant and layout class mappings from CMS', async () => {
+    const base = makeFetch();
+    const site: SitePayload = {
+      ...baseSite,
+      blockSchema: {
+        media_hero: { variants: { immersive: { class: 'custom-hero', layout: 'immersive' } } },
+        image_cards: {
+          sectionStyles: { glass: 'custom-glass-section' },
+          layoutClasses: { '4': 'custom-grid-4' },
+          variants: { coop: { class: 'custom-coop-card', layout: 'coop' } }
+        },
+        chips: { variants: { capability: { class: 'custom-chips', layout: 'capability' } } },
+        media_text: { layoutClasses: { right: 'custom-split-reverse' } },
+        cta_band: { variants: { 'immersive-bottom': { class: 'custom-cta-band', layout: 'immersive-bottom' } } }
+      }
+    };
+    const content: ContentResponse = {
+      path: '/',
+      title: 'Configured',
+      body: {
+        blocks: [
+          { type: 'media_hero', props: { title: 'Hero', variant: 'immersive', image: 'https://cdn.example.com/h.jpg' } },
+          { type: 'image_cards', props: { title: 'Cards', variant: 'coop', sectionStyle: 'glass', columns: 4, items: [{ title: 'Card', text: 'Body' }] } },
+          { type: 'chips', props: { title: 'Chips', variant: 'capability', items: [{ label: 'One' }] } },
+          { type: 'media_text', props: { title: 'Text', paragraphs: ['P'], mediaPosition: 'right' } },
+          { type: 'cta_band', props: { title: 'CTA', text: 'Go', variant: 'immersive-bottom' } }
+        ]
+      }
+    };
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname.endsWith('/site')) return new Response(JSON.stringify({ code: 0, msg: 'ok', data: { specVersion: '1.0', site } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (url.pathname.endsWith('/content')) return new Response(JSON.stringify({ code: 0, msg: 'ok', data: content }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('class="custom-hero"');
+    expect(html).toContain('custom-coop-card');
+    expect(html).toContain('custom-glass-section');
+    expect(html).toContain('custom-grid-4');
+    expect(html).toContain('custom-chips');
+    expect(html).toContain('custom-split-reverse');
+    expect(html).toContain('class="custom-cta-band"');
+    expect(html).not.toContain('hero-immersive');
+  });
+
+  it('injects client translation config/scripts for non-default locales when enabled', async () => {
+    const base = makeFetch();
+    const site: SitePayload = {
+      ...baseSite,
+      translation: { enabled: true, token: 'tok_secret_1', senseId: 'sense_demo', fingerprint: 'common' }
+    };
+    const content: ContentResponse = { ...homeContent, path: '/', title: 'Home' };
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname.endsWith('/site')) return new Response(JSON.stringify({ code: 0, msg: 'ok', data: { specVersion: '1.0', site } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (url.pathname.endsWith('/content')) return new Response(JSON.stringify({ code: 0, msg: 'ok', data: content }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const enHtml = await (await app.request('/', {}, env)).text();
+    expect(enHtml).not.toContain('window.__E2C_I18N__');
+    const zhHtml = await (await app.request('/zh', {}, env)).text();
+    expect(zhHtml).toContain('window.__E2C_I18N__');
+    expect(zhHtml).toContain('"token":"tok_secret_1"');
+    expect(zhHtml).toContain('"senseId":"sense_demo"');
+    expect(zhHtml).toContain('"lang":"zh"');
+    expect(zhHtml).toContain(`/laker-translation.iife.js?v=${CURRENT_VERSION}`);
+    expect(zhHtml).toContain(`/hf-translation.js?v=${CURRENT_VERSION}`);
+
+    const sdk = await app.request('/laker-translation.iife.js', {}, env);
+    expect(sdk.status).toBe(200);
+    expect(sdk.headers.get('content-type')).toContain('javascript');
+    expect(await sdk.text()).toContain('LakerTranslation');
+    const client = await app.request('/hf-translation.js', {}, env);
+    expect(client.status).toBe(200);
+    expect(await client.text()).toContain('window.__E2C_I18N__');
+  });
+
   it('keeps version files consistent with the 1.00.000 scheme', () => {
     const version = readFileSync(resolve(ROOT, 'VERSION'), 'utf8').trim();
     expect(version).toMatch(/^\d+\.\d{2}\.\d{3}$/);
