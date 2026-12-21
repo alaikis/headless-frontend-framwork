@@ -22,65 +22,123 @@ export const TRANSLATION_CLIENT_JS = `(function () {
       token: cfg.token,
       senseId: cfg.senseId,
       defaultFromLang: 'en',
-      crossTab: { enabled: true },
-      backgroundUpdate: { enabled: true }
+      crossTab: { enabled: false },
+      backgroundUpdate: { enabled: false }
     });
   } catch (e) {
     return;
   }
-  var poolReady = false;
-  var poolPromise = null;
-  function ensurePool() {
-    if (poolReady) return poolPromise;
-    poolReady = true;
+  var STORAGE_KEY = 'e2c_tr_v2_' + lang;
+  var cache = Object.create(null);
+  try {
+    var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    if (saved && typeof saved === 'object') {
+      Object.keys(saved).forEach(function (key) {
+        if (typeof saved[key] === 'string' && saved[key]) cache[key] = saved[key];
+      });
+    }
+  } catch (e) {}
+  function saveCache() {
     try {
-      if (client.pool && typeof client.pool.setCurrentLanguage === 'function') {
-        poolPromise = client.pool.setCurrentLanguage(lang, fp);
-        if (poolPromise && typeof poolPromise.catch === 'function') {
-          poolPromise = poolPromise.catch(function () {});
-        }
-      }
+      var keys = Object.keys(cache);
+      if (keys.length > 3000) keys = keys.slice(keys.length - 3000);
+      var data = {};
+      for (var i = 0; i < keys.length; i++) data[keys[i]] = cache[keys[i]];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch (e) {}
-    return poolPromise;
   }
-  ensurePool();
 
   var SKIP = 'script,style,noscript,code,pre,svg,textarea,canvas,[translate="no"],[data-e2c-no-translate],.notranslate';
-  var cache = Object.create(null);
-  var pending = Object.create(null);
+  var attempted = Object.create(null);
+  var queued = [];
+  var queueTimer = null;
+  var inFlight = false;
   var textMeta = new WeakMap();
   var attrMeta = new WeakMap();
   var titleOrig = null;
+  var BATCH_SIZE = 80;
+
+  function schedule() {
+    if (timer) return;
+    timer = setTimeout(function () {
+      timer = null;
+      walk(document.body);
+      translateTitle();
+      translateAttributes(document);
+    }, 40);
+  }
+  var timer = null;
+
+  function translateChunk(chunk) {
+    return new Promise(function (resolve) {
+      try {
+        var stream = client.translateBatchUncached(
+          chunk.map(function (text) { return { text: text, fromLang: 'en' }; }),
+          lang,
+          fp
+        );
+        (async function () {
+          var changed = false;
+          try {
+            for await (var response of stream) {
+              var tr = response && response.translation;
+              if (tr && typeof tr === 'object') {
+                Object.keys(tr).forEach(function (src) {
+                  var value = tr[src];
+                  if (typeof value === 'string' && value && value !== src) {
+                    cache[src] = value;
+                    changed = true;
+                  }
+                });
+              }
+              if (response && response.finished) break;
+            }
+          } catch (e) {}
+          if (changed) {
+            saveCache();
+            schedule();
+          } else {
+            chunk.forEach(function (text) { delete attempted[text]; });
+            setTimeout(function () { schedule(); }, 15000);
+          }
+          resolve();
+        })();
+      } catch (e) {
+        chunk.forEach(function (text) { delete attempted[text]; });
+        resolve();
+      }
+    });
+  }
+
+  function flushQueue() {
+    if (inFlight || queued.length === 0) return;
+    inFlight = true;
+    var all = queued.splice(0, queued.length);
+    var chunks = [];
+    for (var i = 0; i < all.length; i += BATCH_SIZE) {
+      chunks.push(all.slice(i, i + BATCH_SIZE));
+    }
+    Promise.all(chunks.map(function (chunk) { return translateChunk(chunk); })).then(function () {
+      inFlight = false;
+      if (queued.length) scheduleFlush();
+    });
+  }
+
+  function scheduleFlush() {
+    if (queueTimer || inFlight) return;
+    queueTimer = setTimeout(function () {
+      queueTimer = null;
+      flushQueue();
+    }, 50);
+  }
 
   function lookup(orig) {
     if (!orig || !orig.trim() || !/[A-Za-z]/.test(orig)) return null;
-    if (cache[orig]) return cache[orig];
-    try {
-      var hit = client.lookupSync(orig, lang, 'en', fp);
-      if (hit && hit.found) {
-        if (hit.translation) {
-          cache[orig] = hit.translation;
-          return hit.translation;
-        }
-        return null;
-      }
-    } catch (e) {}
-    if (!pending[orig]) {
-      pending[orig] = true;
-      Promise.resolve()
-        .then(function () { return client.translate(orig, lang, 'en', fp); })
-        .then(function (tr) {
-          pending[orig] = false;
-          if (tr && tr !== orig) {
-            cache[orig] = tr;
-            if (titleOrig === orig) {
-              try { document.title = tr; } catch (e) {}
-            }
-            schedule();
-          }
-        })
-        .catch(function () { pending[orig] = false; });
-      if (poolInitialized) kickQueue();
+    if (Object.prototype.hasOwnProperty.call(cache, orig)) return cache[orig];
+    if (!attempted[orig]) {
+      attempted[orig] = true;
+      queued.push(orig);
+      scheduleFlush();
     }
     return null;
   }
@@ -155,32 +213,7 @@ export const TRANSLATION_CLIENT_JS = `(function () {
     if (tr && document.title !== tr) document.title = tr;
   }
 
-  var timer = null;
-  function schedule() {
-    if (timer) return;
-    timer = setTimeout(function () {
-      timer = null;
-      walk(document.body);
-      translateTitle();
-      translateAttributes(document);
-    }, 40);
-  }
-
   var started = false;
-  var queueTimer = null;
-  function kickQueue() {
-    if (queueTimer) return;
-    queueTimer = setTimeout(function () {
-      queueTimer = null;
-      try {
-        if (client.pool && typeof client.pool.processQueuedRequests === 'function') {
-          Promise.resolve(client.pool.processQueuedRequests()).catch(function () {});
-        }
-      } catch (e) {}
-    }, 80);
-  }
-
-  var poolInitialized = false;
   function start() {
     if (started) return;
     started = true;
@@ -200,14 +233,6 @@ export const TRANSLATION_CLIENT_JS = `(function () {
     } catch (e) {}
   }
 
-  try {
-    client.onTranslationUpdated(function () { schedule(); });
-  } catch (e) {}
-
-  function begin() {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-    else start();
-  }
-  Promise.resolve(ensurePool()).then(function () { poolInitialized = true; kickQueue(); }, function () { poolInitialized = true; kickQueue(); });
-  begin();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();`;

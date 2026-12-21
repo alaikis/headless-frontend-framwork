@@ -533,6 +533,257 @@ function renderCtaBand(props: Record<string, unknown>, ctx: RenderContext): Rend
   };
 }
 
+function inlineMd(value: unknown, ctx?: RenderContext): string {
+  const raw = str(value);
+  let out = escapeHtml(raw);
+  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_match, label: string, href: string) => {
+    const rawHref = href.replace(/&amp;/g, '&');
+    const safe = safeHref(rawHref);
+    if (!safe) return label;
+    const localized = ctx && safe.startsWith('/') ? ctx.localize(safe) : safe;
+    return `<a href="${escapeHtml(localized)}">${label}</a>`;
+  });
+  return out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+}
+
+function paragraphsHtml(value: unknown, ctx: RenderContext | undefined, className = ''): string {
+  const raw = str(value).trim();
+  if (!raw) return '';
+  const cls = className ? ` class="${escapeAttr(className)}"` : '';
+  return raw
+    .split(/\r?\n\s*\r?\n/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => `<p${cls}>${inlineMd(block, ctx).replace(/\r?\n/g, '<br>')}</p>`)
+    .join('');
+}
+
+function listHtml(value: unknown, ordered: boolean, className = 'feature-list', ctx?: RenderContext): string {
+  const items = Array.isArray(value)
+    ? value.map((item) => (typeof item === 'string' ? item : str(record(item).label ?? record(item).text))).filter(Boolean)
+    : textList(value);
+  if (items.length === 0) return '';
+  const tag = ordered ? 'ol' : 'ul';
+  const cls = className ? ` class="${escapeAttr(className)}"` : '';
+  const content = items
+    .map((item) => {
+      const separator = item.indexOf('|');
+      if (separator > 0) {
+        return `<li><strong>${inlineMd(item.slice(0, separator).trim(), ctx)}:</strong> ${inlineMd(item.slice(separator + 1).trim(), ctx)}</li>`;
+      }
+      return `<li>${inlineMd(item, ctx)}</li>`;
+    })
+    .join('');
+  return `<${tag}${cls}>${content}</${tag}>`;
+}
+
+function sanitizeCmsHtml(raw: string): string {
+  return raw
+    .replace(/<(script|style|iframe|object|embed|form|input|button|select|textarea|link|meta)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|form|input|button|select|textarea|link|meta)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '');
+}
+
+function renderProse(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const title = str(props.title);
+  const breadcrumbLabel = str(props.breadcrumbLabel) || title;
+  const sections = arr(props.sections).map(record);
+  const crumb = breadcrumbLabel
+    ? `<nav aria-label="Breadcrumb" class="muted"><a href="${escapeAttr(ctx.localize('/'))}">Home</a> / <span>${escapeHtml(breadcrumbLabel)}</span></nav>`
+    : '';
+  const metaParts: string[] = [];
+  if (str(props.lastUpdated)) metaParts.push(`<strong>Last updated:</strong> ${escapeHtml(str(props.lastUpdated))}`);
+  if (str(props.version)) metaParts.push(`<strong>Version:</strong> ${escapeHtml(str(props.version))}`);
+  const meta = metaParts.length ? `<p>${metaParts.join(' · ')}</p>` : '';
+  const sectionsHtml = sections
+    .map((section) => {
+      const heading = str(section.heading).trim();
+      const headers = textList(str(section.tableHeaders).replace(/,/g, '\n'));
+      const rows = parseTextRows(section.tableRows);
+      const firstBold = section.tableFirstColumnBold === true || section.tableFirstColumnBold === 'yes';
+      const table = headers.length || rows.length
+        ? `<div class="table-wrap"><table class="compare">${headers.length ? `<thead><tr>${headers.map((head) => `<th>${escapeHtml(head)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((row) => `<tr>${row.map((cell, index) => `<td>${firstBold && index === 0 ? `<strong>${inlineMd(cell, ctx)}</strong>` : inlineMd(cell, ctx)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        : '';
+      return `${heading ? `<h2>${escapeHtml(heading)}</h2>` : ''}${paragraphsHtml(section.paragraphs, ctx)}${listHtml(section.bullets, section.ordered === true || section.ordered === 'yes', '', ctx)}${table}`;
+    })
+    .join('');
+  return {
+    html: `<section class="site-section" data-hf-block="prose"><div class="container policy-content"><h1>${escapeHtml(title)}</h1>${crumb}${meta}${sectionsHtml}</div></section>`
+  };
+}
+
+function parseTextRows(value: unknown): string[][] {
+  const source = Array.isArray(value) ? value.map((item) => str(item)) : textList(value);
+  return source
+    .map((line) => (line.includes('|') ? line.split('|') : line.split(',')).map((cell) => cell.trim()))
+    .filter((row) => row.length > 0);
+}
+
+function renderDataTable(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const surface = str(props.surface || props.sectionStyle) || 'standard';
+  const head = sectionHead(props);
+  const heading = str(props.heading).trim() ? `<h2>${escapeHtml(str(props.heading))}</h2>` : '';
+  const headers = Array.isArray(props.headers)
+    ? arr(props.headers).map((item) => str(item).trim()).filter(Boolean)
+    : textList(str(props.headers).replace(/,/g, '\n'));
+  const rows = Array.isArray(props.rows)
+    ? arr(props.rows).map((row) => (Array.isArray(row) ? row.map((cell) => str(cell).trim()) : [str(row).trim()]))
+    : parseTextRows(props.rows);
+  const firstBold = props.firstColumnBold === true || props.firstColumnBold === 'yes';
+  const variant = str(props.variant) === 'comparison' ? ' compare--comparison' : str(props.variant) === 'striped' ? ' compare--striped' : '';
+  const table = headers.length || rows.length
+    ? `<div class="table-wrap"><table class="compare${variant}">${headers.length ? `<thead><tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((row) => `<tr>${row.map((cell, index) => `<td>${firstBold && index === 0 ? `<strong>${inlineMd(cell, ctx)}</strong>` : inlineMd(cell, ctx)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    : '';
+  return {
+    html: sectionWrap(ctx, 'data_table', surface, `${head}${heading}${table}`, ' data-hf-block="data-table"')
+  };
+}
+
+function renderContentForm(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const fields = arr(props.fields).map(record);
+  const formKey = safeFormSegment(str(props.formKey) || str(props.inquiryType) || 'content_form');
+  const inquiryType = str(props.inquiryType).trim();
+  const hiddenFields = record(props.hiddenFields);
+  const hiddenInputs = [
+    inquiryType ? `<input type="hidden" name="inquiry_type" value="${escapeAttr(inquiryType)}">` : '',
+    ...Object.entries(hiddenFields).map(([key, value]) => `<input type="hidden" name="${escapeAttr(key)}" value="${escapeAttr(str(value))}">`)
+  ].join('');
+  const fieldsHtml = fields
+    .map((field) => {
+      const name = str(field.name).trim();
+      if (!name) return '';
+      const label = str(field.label) || name;
+      const type = str(field.type) || 'text';
+      const required = field.required === true || field.required === 'yes';
+      const req = required ? ' required' : '';
+      const placeholder = str(field.placeholder) ? ` placeholder="${escapeAttr(str(field.placeholder))}"` : '';
+      if (type === 'textarea') {
+        return `<label>${escapeHtml(label)}<textarea name="${escapeAttr(name)}" rows="4"${req}${placeholder}></textarea></label>`;
+      }
+      if (type === 'checkbox') {
+        return `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" name="${escapeAttr(name)}" value="yes"${req} style="margin-top:4px"><span>${escapeHtml(label)}</span></label>`;
+      }
+      if (type === 'select') {
+        const options = (Array.isArray(field.options) ? arr(field.options) : str(field.options).split('|'))
+          .map((option) => str(option).trim())
+          .filter(Boolean)
+          .map((option) => `<option>${escapeHtml(option)}</option>`)
+          .join('');
+        return `<label>${escapeHtml(label)}<select name="${escapeAttr(name)}"${req}>${options}</select></label>`;
+      }
+      const inputType = ['text', 'email', 'tel', 'url'].includes(type) ? type : 'text';
+      return `<label>${escapeHtml(label)}<input type="${inputType}" name="${escapeAttr(name)}"${req}${placeholder}></label>`;
+    })
+    .filter(Boolean)
+    .join('');
+  const formHtml = `<form class="hf-form form-grid" method="post" action="/api/hff/forms/${escapeAttr(formKey)}" data-cms-form data-site="${escapeAttr(ctx.site.key || 'www')}">${hiddenInputs}${fieldsHtml}<button class="btn" type="submit">${escapeHtml(str(props.submitLabel) || 'Submit')}</button><div data-hff-status data-form-result role="status"></div>${str(props.privacyText) ? `<p class="muted">${inlineMd(props.privacyText, ctx)}</p>` : ''}</form>`;
+  const asideParts: string[] = [];
+  if (str(props.asideEyebrow)) asideParts.push(`<p class="eyebrow">${escapeHtml(str(props.asideEyebrow))}</p>`);
+  if (str(props.asideTitle)) asideParts.push(`<h3>${escapeHtml(str(props.asideTitle))}</h3>`);
+  if (str(props.asideText).trim()) asideParts.push(paragraphsHtml(props.asideText, ctx, 'muted'));
+  if (str(props.asideBullets).trim()) asideParts.push(listHtml(props.asideBullets, false, 'feature-list', ctx));
+  const steps = arr(props.asideSteps).map(record).filter((step) => str(step.title) || str(step.text));
+  if (str(props.asideStepsTitle)) asideParts.push(`<h3 style="margin-top:22px">${escapeHtml(str(props.asideStepsTitle))}</h3>`);
+  if (steps.length) {
+    asideParts.push(`<div class="timeline">${steps.map((step) => `<div class="timeline-step"><strong>${escapeHtml(str(step.title))}</strong>${step.text ? `<p>${inlineMd(step.text, ctx)}</p>` : ''}</div>`).join('')}</div>`);
+  }
+  if (str(props.asideAfterTitle)) asideParts.push(`<h3 style="margin-top:22px">${escapeHtml(str(props.asideAfterTitle))}</h3>`);
+  if (str(props.asideAfterBullets).trim()) asideParts.push(listHtml(props.asideAfterBullets, false, 'feature-list', ctx));
+  if (str(props.asideFootnote).trim()) asideParts.push(`<p class="muted" style="margin-top:16px">${inlineMd(props.asideFootnote, ctx)}</p>`);
+  const aside = asideParts.join('');
+  const head = `${str(props.eyebrow) ? `<p class="eyebrow">${escapeHtml(str(props.eyebrow))}</p>` : ''}${str(props.title) ? `<h2>${escapeHtml(str(props.title))}</h2>` : ''}${str(props.description) ? `<p class="muted">${inlineMd(props.description, ctx)}</p>` : ''}`;
+  const inner = aside
+    ? `<div class="form-with-aside"><div>${head}${formHtml}</div><aside class="aside-card">${aside}</aside></div>`
+    : `${head}${formHtml}`;
+  return {
+    html: sectionWrap(ctx, 'content_form', str(props.surface) || 'standard', inner, ' data-hf-block="content-form"')
+  };
+}
+
+function safeFormSegment(value: string): string {
+  const clean = value.trim();
+  return /^[A-Za-z0-9_-]{1,64}$/.test(clean) ? clean : 'content_form';
+}
+
+function renderCookieSettings(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const title = str(props.title) || 'Cookie Settings';
+  const breadcrumbLabel = str(props.breadcrumbLabel) || title;
+  const items = arr(props.items).map(record);
+  const rows = items
+    .map((item) => {
+      const key = safeFormSegment(str(item.key));
+      const always = item.alwaysOn === true || item.alwaysOn === 'yes';
+      return `<div class="cookie-row"><input type="checkbox" id="consent-${escapeAttr(key)}" data-consent-setting="${escapeAttr(key)}"${always ? ' checked disabled' : ''}><label for="consent-${escapeAttr(key)}"><strong>${escapeHtml(str(item.title))}</strong><br><span class="muted">${escapeHtml(str(item.text))}</span></label></div>`;
+    })
+    .join('');
+  const intro = str(props.intro).trim() ? `<p>${inlineMd(props.intro, ctx)}</p>` : '';
+  const version = str(props.version).trim() ? `<p class="muted">${escapeHtml(str(props.version))}</p>` : '';
+  const inner = `<section class="site-section" data-hf-block="cookie-settings"><div class="container policy-content"><h1>${escapeHtml(title)}</h1><nav aria-label="Breadcrumb" class="muted"><a href="${escapeAttr(ctx.localize('/'))}">Home</a> / <span>${escapeHtml(breadcrumbLabel)}</span></nav>${intro}<p class="muted" data-consent-status>Loading your current preferences...</p><form class="cookie-settings" data-consent-form>${rows}<div class="consent-actions"><button type="button" class="consent-btn" data-consent-action="reject">Reject all</button><button type="button" class="consent-btn" data-consent-action="accept">Accept all</button><button type="submit" class="consent-btn consent-btn-primary">Save my choices</button></div></form>${version}</div></section>`;
+  return { html: inner };
+}
+
+function renderContentSection(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const layout = safeVariant(str(props.layout)) || 'standard';
+  const cards = arr(props.cards).map(record);
+  const steps = arr(props.steps).map(record);
+  const faq = arr(props.faq).map(record);
+  const gallery = arr(props.gallery).map(record);
+  const tables = arr(props.tables).map(record);
+  const cardsHtml = cards.length
+    ? `<div class="grid" style="--cols:${Math.min(4, cards.length)};margin-top:20px">${cards.map((card) => {
+        const image = safeImageUrl(str(card.image));
+        const title = str(card.title);
+        const href = safeHref(str(card.href));
+        return `<article class="card">${image ? `<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${escapeHtml(image)}" alt="${escapeHtml(title)}">` : ''}${str(card.eyebrow) ? `<p class="eyebrow">${escapeHtml(str(card.eyebrow))}</p>` : ''}${title ? `<h3>${escapeHtml(title)}</h3>` : ''}${str(card.text) ? `<p>${escapeHtml(str(card.text))}</p>` : ''}${href ? `<a class="btn btn-sm btn-outline" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(str(card.cta) || 'Learn more')}</a>` : ''}</article>`;
+      }).join('')}</div>`
+    : '';
+  const stepsTitle = str(props.stepsTitle) ? `<h2 style="margin-top:36px">${escapeHtml(str(props.stepsTitle))}</h2>` : '';
+  const stepsHtml = steps.length
+    ? `<div class="process" style="margin-top:20px">${steps.map((step) => `<div class="process-step"><strong>${escapeHtml(str(step.title))}</strong>${str(step.text) ? `<p>${escapeHtml(str(step.text))}</p>` : ''}</div>`).join('')}</div>`
+    : '';
+  const faqHtml = faq.length
+    ? `<div style="margin-top:20px">${faq.map((item) => `<details class="info-card" style="margin-bottom:10px"><summary><strong>${escapeHtml(str(item.question ?? item.title))}</strong></summary><p>${escapeHtml(str(item.answer ?? item.text))}</p></details>`).join('')}</div>`
+    : '';
+  const galleryHtml = gallery.length
+    ? `<div class="gallery-strip" style="margin-top:20px">${gallery.map((item) => {
+        const src = safeImageUrl(str(item.src ?? item.image));
+        if (!src) return '';
+        return `<figure style="margin:0"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${escapeHtml(src)}" alt="${escapeHtml(str(item.alt))}">${str(item.caption) ? `<figcaption class="muted">${escapeHtml(str(item.caption))}</figcaption>` : ''}</figure>`;
+      }).join('')}</div>`
+    : '';
+  const tablesHtml = tables.map((table) => {
+    const tableHeading = str(table.heading) ? `<h2>${escapeHtml(str(table.heading))}</h2>` : '';
+    const headers = textList(str(table.headers).replace(/,/g, '\n'));
+    const rows = parseTextRows(table.rows);
+    if (!headers.length && !rows.length) return tableHeading;
+    return `${tableHeading}<div class="table-wrap"><table class="compare">${headers.length ? `<thead><tr>${headers.map((head) => `<th>${escapeHtml(head)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${inlineMd(cell, ctx)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }).join('');
+  const tableHeaders = textList(str(props.tableHeaders).replace(/,/g, '\n'));
+  const tableRows = parseTextRows(props.tableRows);
+  const tableHtml = tableHeaders.length || tableRows.length
+    ? `<div class="table-wrap" style="margin-top:20px"><table class="compare">${tableHeaders.length ? `<thead><tr>${tableHeaders.map((head) => `<th>${escapeHtml(head)}</th>`).join('')}</tr></thead>` : ''}<tbody>${tableRows.map((row) => `<tr>${row.map((cell) => `<td>${inlineMd(cell, ctx)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    : '';
+  const notice = str(props.noticeTitle).trim() || str(props.noticeText).trim()
+    ? `<div class="notice-box">${str(props.noticeTitle) ? `<strong>${inlineMd(props.noticeTitle, ctx)}</strong> ` : ''}${inlineMd(props.noticeText, ctx)}</div>`
+    : '';
+  const buttons = actionsHtml(props.actions, ctx, 'cta-row');
+  const content = `${sanitizeCmsHtml(str(props.contentHtml || ''))}${cardsHtml}${faqHtml}${galleryHtml}${tablesHtml}${tableHtml}${notice}${stepsTitle}${stepsHtml}${buttons}`;
+  const image = safeImageUrl(str(props.image));
+  const imageHtml = image ? `<div class="split-media"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${escapeHtml(image)}" alt="${escapeHtml(str(props.imageAlt) || str(props.title))}"></div>` : '';
+  const headingTag = str(props.headingLevel) === 'h1' ? 'h1' : 'h2';
+  const head = `${str(props.eyebrow) ? `<p class="eyebrow">${escapeHtml(str(props.eyebrow))}</p>` : ''}${str(props.title) ? `<${headingTag}>${escapeHtml(str(props.title))}</${headingTag}>` : ''}${str(props.subtitle) ? `<p class="muted" style="font-size:16px">${escapeHtml(str(props.subtitle))}</p>` : ''}`;
+  if (layout === 'split' || layout === 'split-reverse') {
+    return {
+      html: `<section class="site-section${layout === 'split-reverse' ? ' site-section--tight' : ''}" data-hf-block="content-section"><div class="container"><div class="split${layout === 'split-reverse' ? ' reverse' : ''}"><div>${head}${content}</div>${imageHtml}</div></div></section>`
+    };
+  }
+  const surface = layout === 'glass-overlap' ? 'glass' : layout === 'muted' ? 'muted' : 'standard';
+  return {
+    html: sectionWrap(ctx, 'content_section', surface, `${head}${content}`, ' data-hf-block="content-section"')
+  };
+}
+
 export function renderAppBanner(aso: AsoConfig | undefined, locale: string, localize: (href: string) => string): string {
   if (!aso || !aso.appName || aso.smartBanner?.enabled === false) return '';
   const links: string[] = [];
@@ -595,6 +846,21 @@ export function renderBlocks(
           break;
         case 'form':
           result = renderFormBlock(props, ctx);
+          break;
+        case 'prose':
+          result = renderProse(props, ctx);
+          break;
+        case 'content_form':
+          result = renderContentForm(props, ctx);
+          break;
+        case 'data_table':
+          result = renderDataTable(props, ctx);
+          break;
+        case 'cookie_settings':
+          result = renderCookieSettings(props, ctx);
+          break;
+        case 'content_section':
+          result = renderContentSection(props, ctx);
           break;
         default:
           result = { html: `<div class="hf-block-unknown" role="note">Unsupported block: ${escapeHtml(block.type)}</div><!-- unsupported block: ${escapeHtml(block.type)} -->` };
