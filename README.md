@@ -10,6 +10,8 @@
 - **GEO**：`/llms.txt`、`/llms-full.txt`、结构化数据、语义化 HTML。
 - **ASO**：Smart App Banner、Apple/Google 深度链接 meta、`/app.webmanifest`、`/.well-known/apple-app-site-association`、`/.well-known/assetlinks.json`。
 - **运维能力**：多语言路径（`/{locale}/...`）、`Accept-Language` / cookie 协商、内存缓存与旧缓存降级、404/502 错误页、`/health`。
+- **CMS 可配置主题/布局**：`theme.css`、`blockSchema`（variant/section/layout class 映射）、`translation` 配置均由 CMS API 下发；框架保留默认回退。
+- **翻译**：可选 `translation` 配置，非英文 locale 注入原 `@alaikis/translation-sdk` 客户端翻译（`/laker-translation.iife.js` + `/hf-translation.js`）；可用 `TRANSLATION_API_TOKEN`/Workers AI 做 SSR 翻译并回退客户端。
 - **安全**：全字段 HTML 转义、URL 协议白名单、JSON-LD 转义、不执行后端 JS（`custom_js` 被忽略）。
 
 ## 快速开始
@@ -49,6 +51,8 @@ pnpm build:worker      # 生成 dist/ 可部署 Worker 包
 | `GET /.well-known/assetlinks.json` | Android App Links（若后端提供） |
 | `GET /search?q=` | 可选后端搜索的 SSR 页面（noindex） |
 | `GET /hf-client.js` | 受控客户端交互脚本（移动菜单、语言/表单反馈等，无任意脚本执行） |
+| `GET /laker-translation.iife.js` | 原翻译 SDK 浏览器包（由 CMS `translation` 配置启用） |
+| `GET /hf-translation.js` | 客户端自动翻译脚本（非英文 locale 注入） |
 | `GET /*` | 其他路径：locale 协商 → 查 `/content` → 标准 blocks 渲染 |
 
 ## 仓库结构

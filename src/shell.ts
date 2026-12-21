@@ -5,6 +5,7 @@ import { localizeHref, localizePath, normalizeLocaleTag, supportedLocaleCodes } 
 import { buildHead } from './seo';
 import { buildThemeCss } from './theme';
 import { normalizeBlocks, renderAppBanner, renderBlocks, localizeAllBlockHrefs } from './render-blocks';
+import { translationTargetLang } from './translation';
 import { FRAMEWORK_NAME, FRAMEWORK_VERSION } from './version';
 
 export interface DocumentInput {
@@ -20,6 +21,7 @@ export interface DocumentInput {
   noIndex?: boolean;
   customBodyHtml?: string;
   notice?: { text: string; error?: boolean };
+  includeTranslationClient?: boolean;
 }
 
 type NavEntry = {
@@ -169,6 +171,28 @@ function footerHtml(site: SitePayload, localize: (href: string) => string): stri
   return `<footer class="site-footer"><div class="footer-grid">${brandBlock}${colsHtml}</div><div class="footer-bottom"><span>${escapeHtml(copyright)}</span>${legalLinks ? `<span class="footer-legal">${legalLinks}</span>` : ''}${cookieSettings ? `<a class="link-button" href="${escapeAttr(cookieSettings)}">Cookie settings</a>` : ''}${footer?.note ? `<span>${escapeHtml(footer.note)}</span>` : ''}</div>${mobileCta}</footer>`;
 }
 
+function translationScripts(site: SitePayload, locale: string): string {
+  const config = site.translation;
+  if (!config || config.enabled !== true) return '';
+  if (!config.token || !config.senseId) return '';
+  if (translationTargetLang(locale) === 'en') return '';
+  const payload = {
+    token: config.token,
+    senseId: config.senseId,
+    lang: locale,
+    fingerprint: config.fingerprint || 'common'
+  };
+  const serialized = JSON.stringify(payload)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+  return `<script>window.__E2C_I18N__=${serialized};</script>
+    <script src="/laker-translation.iife.js?v=${escapeAttr(FRAMEWORK_VERSION)}" defer></script>
+    <script src="/hf-translation.js?v=${escapeAttr(FRAMEWORK_VERSION)}" defer></script>`;
+}
+
 export function renderDocument(input: DocumentInput): string {
   const { site, content, config } = input;
   const defaultLocale = normalizeLocaleTag(site.defaultLocale || 'en');
@@ -221,6 +245,7 @@ export function renderDocument(input: DocumentInput): string {
     currentPath: input.path,
     localize
   });
+  const translation = input.includeTranslationClient === false ? '' : translationScripts(site, locale);
   return `<!DOCTYPE html>
 <html lang="${escapeAttr(locale)}" dir="${dir}">
   <head>
@@ -236,6 +261,7 @@ export function renderDocument(input: DocumentInput): string {
     </main>
     ${footerHtml(site, localize)}
     <script src="/hf-client.js?v=${escapeAttr(FRAMEWORK_VERSION)}" defer></script>
+    ${translation}
   </body>
 </html>`;
 }

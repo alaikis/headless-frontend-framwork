@@ -93,7 +93,10 @@
 ```
 
 - 框架先不带 locale 请求 `/site` 获取 `defaultLocale` 与 `locales`，然后用协商后的 locale 再请求（非默认语言时）。
-- `theme.tokens` 仅允许 `--hf-*` / `--*` 形式的 CSS 变量名与安全值；框架自动生成 CSS variables 与旧站别名（`--brand`、`--brand-strong`、`--accent`、`--surface`、`--surface-2..3`、`--text`、`--text-2..3`、`--border`、`--brand-primary`、`--brand-accent`、`--surface-1`、`--text-1`、`--border-color`、`--radius`、`--font-family` 等）；`theme.css` 会被过滤危险语法并截断 120k 字符。e2c-cms 通过 `buildSiteCss` 注入共享站点设计 CSS（`.site-header`/`.site-nav`/`.hero-immersive`/`.immersive-bottom`/`.glass-section` 等），并剥离其中旧 `:root` 调色板以改用 CMS 主题 tokens。
+- `theme.tokens` 仅允许 `--hf-*` / `--*` 形式的 CSS 变量名与安全值；框架自动生成 CSS variables 与旧站别名（`--brand`、`--brand-strong`、`--accent`、`--surface`、`--surface-2..3`、`--text`、`--text-2..3`、`--border`、`--brand-primary`、`--brand-accent`、`--surface-1`、`--text-1`、`--border-color`、`--radius`、`--font-family` 等）；`theme.css` 会被过滤危险语法并截断 120k 字符。
+- `theme.css` 是 CMS 主题/全局样式配置（`theme_json.css`，e2c-cms 可叠加站点级 `site.custom_css`）；`.site-header`/`.site-nav`/`.hero-immersive`/`.immersive-bottom`/`.glass-section` 等旧站设计 CSS 存放在 CMS 主题配置中，不再由适配器代码内嵌。
+- `blockSchema` 为可选 CMS 配置（`theme_json.blockSchema`），用于配置标准区块的 `variants` / `sectionStyles` / `layoutClasses` 映射：`{ "<blockType>": { "variants": { "<variant>": "class ..." | { "class": "...", "layout": "..." } }, "sectionStyles": { "<style>": "class ..." }, "layoutClasses": { "<key>": "class ..." } } }`。缺省时框架使用内置默认映射回退。
+- `translation` 为可选 CMS 配置（`settings_json.translation`：`{ enabled, token, senseId, fingerprint? }`）。启用且目标语言非 en 时，框架输出 `window.__E2C_I18N__` 并加载 `/laker-translation.iife.js` 与 `/hf-translation.js` 恢复原有客户端翻译；当 webapp Worker 配置了 `TRANSLATION_API_TOKEN` 或 Workers AI 时优先 SSR 翻译，失败则回退客户端翻译。
 - `header` 与 `footer` 为可选标准字段，通常由 CMS 的 Header/Footer globals 生成；缺失时框架回退 `navigation`/极简 footer。`footer.copyright` 中的 `{year}` 由框架替换为当前年份。Header/Footer 全局文档本身不得出现在 `/routes`、`/content`、sitemap 或搜索索引中。
 - 框架忽略后端返回的任何 `custom_js` 字段：不输出也不执行任意后端脚本；移动端菜单、语言切换、搜索、表单反馈与 capabilities 入口由框架受控脚本 `/hf-client.js` 实现。
 
@@ -307,7 +310,8 @@
 | `GET /api/headless/v1/search?q=` | Drizzle 对已发布内容做标题/slug/正文检索，结果 URL 使用规范路径并排除内部页 |
 
 实现细节：
-- 纯转换逻辑在 `src/lib/headless-adapter.ts`（主题 tokens → `--hf-*`、`header`/`footer` globals 映射、Puck blocks → 标准 blocks、`www-*` → 规范路径、路由构造与过滤），有 `headless-adapter.spec.ts` 覆盖。
-- `e2c-cms/webapp/src/index.ts` 已替换为薄入口，导入 vendored 加载框架 `webapp/src/framework/*`（来自本仓库 `1.02.001`）；
+- 纯转换逻辑在 `src/lib/headless-adapter.ts`（主题 tokens → `--hf-*`、`theme_json.css`/`blockSchema`/`translation` 配置映射、`header`/`footer` globals 映射、Puck blocks → 标准 blocks、`www-*` → 规范路径、路由构造与过滤），有 `headless-adapter.spec.ts` 覆盖；旧站 CSS 已通过 D1 迁移写入 CMS `theme_json.css`。
+- `e2c-cms/webapp/src/index.ts` 已替换为薄入口，导入 vendored 加载框架 `webapp/src/framework/*`（来自本仓库 `1.03.000`）；
 - `webapp/wrangler.jsonc` 使用标准环境变量：`HEADLESS_API_ORIGIN=https://mpapi.e2c-energy.com`、`HEADLESS_SITE=www`、`PUBLIC_ORIGIN=https://webapp.e2c-energy.com`、`SEO_INDEXING=true`。
 - 客户端交互（移动端菜单、语言切换、搜索、表单反馈、popup/consent 配置、auth/commerce 入口）由框架受控脚本 `/hf-client.js` 与 `site.capabilities` 驱动；后端返回的 `custom_js` 不会被输出或执行。
+- 翻译能力：`src/translation.ts`（SSR 页面翻译，可选 `TRANSLATION_API_TOKEN` / Workers AI）、`src/translation-client.ts`（客户端自动翻译脚本 `/hf-translation.js`）、`src/laker-iife.ts`（`/laker-translation.iife.js`，原 `@alaikis/translation-sdk` 浏览器包）；配置由 CMS `settings_json.translation` 下发。

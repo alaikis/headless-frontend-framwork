@@ -88,6 +88,26 @@ export interface ThemeConfig {
   css?: string;
 }
 
+export interface BlockVariantStyle {
+  class?: string;
+  layout?: string;
+}
+
+export interface BlockSchemaEntry {
+  variants?: Record<string, string | BlockVariantStyle>;
+  sectionStyles?: Record<string, string>;
+  layoutClasses?: Record<string, string>;
+}
+
+export type BlockSchemaConfig = Record<string, BlockSchemaEntry>;
+
+export interface SiteTranslationConfig {
+  enabled: boolean;
+  token: string;
+  senseId: string;
+  fingerprint?: string;
+}
+
 export interface CapabilitiesConfig {
   forms?: { enabled?: boolean; submitPath?: string };
   auth?: { enabled?: boolean; loginPath?: string; logoutPath?: string; accountPath?: string; cookieName?: string };
@@ -101,6 +121,8 @@ export interface SitePayload {
   locales?: LocaleInfo[];
   seo?: SeoConfig;
   theme?: ThemeConfig;
+  blockSchema?: BlockSchemaConfig;
+  translation?: SiteTranslationConfig;
   header?: SiteHeader;
   navigation?: NavigationItem[];
   footer?: FooterConfig;
@@ -196,4 +218,11 @@ export interface Env {
   HEADLESS_CACHE_TTL?: string;
   HEADLESS_TIMEOUT_MS?: string;
   HEADLESS_LLMS_FULL_MAX_ROUTES?: string;
+  TRANSLATION_API_TOKEN?: string;
+  TRANSLATION_API_URL?: string;
+  TRANSLATION_SENSE_ID?: string;
+  TRANSLATION_FINGERPRINT?: string;
+  TRANSLATION_CACHE_TTL?: string;
+  TRANSLATION_TIMEOUT_MS?: string;
+  AI?: { run?: (model: string, input: unknown) => Promise<unknown> };
 }

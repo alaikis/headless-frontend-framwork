@@ -13,6 +13,9 @@ import {
   buildSitemap
 } from './seo';
 import { extractTextFromBlocks, normalizeBlocks } from './render-blocks';
+import { TRANSLATION_CLIENT_JS } from './translation-client';
+import { LAKER_TRANSLATION_IIFE } from './laker-iife';
+import { isPageTranslationEnabled, translateHtmlPage, translationTargetLang, type TranslationEnv } from './translation';
 import type { ContentResponse, Env, RouteEntry, SearchResponse, SitePayload, SiteResponse } from './types';
 import { FRAMEWORK_NAME, FRAMEWORK_VERSION, SPEC_VERSION } from './version';
 
@@ -234,6 +237,27 @@ export function createApp(options: AppOptions = {}) {
   const app = new Hono<{ Bindings: Env }>();
   const rawFetch: typeof fetch = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
+  async function renderLocalized(
+    c: Context,
+    site: SitePayload,
+    locale: string,
+    render: (includeTranslationClient: boolean) => string
+  ): Promise<string> {
+    const active = site.translation?.enabled === true && translationTargetLang(locale) !== 'en';
+    if (!active) return render(false);
+    const translationEnv = c.env as unknown as TranslationEnv;
+    if (isPageTranslationEnabled(translationEnv)) {
+      try {
+        const source = render(false);
+        const translated = await translateHtmlPage(translationEnv, source, locale);
+        if (translated?.html) return translated.html;
+      } catch {
+        // fall through to client-side translation
+      }
+    }
+    return render(true);
+  }
+
   app.get('/health', (c) => {
     let specVersion = SPEC_VERSION;
     try {
@@ -259,6 +283,14 @@ export function createApp(options: AppOptions = {}) {
         'x-headless-framework': FRAMEWORK_VERSION
       }
     });
+  });
+
+  app.get('/laker-translation.iife.js', (c) => {
+    return text(c, LAKER_TRANSLATION_IIFE, 'application/javascript; charset=utf-8', 'public, max-age=86400');
+  });
+
+  app.get('/hf-translation.js', (c) => {
+    return text(c, TRANSLATION_CLIENT_JS, 'application/javascript; charset=utf-8', 'public, max-age=86400');
   });
 
   app.get('/robots.txt', (c) => {
@@ -420,7 +452,7 @@ export function createApp(options: AppOptions = {}) {
         ? `${items.length ? items.map((item) => `<article class="hf-search-result"><h2><a href="${escapeHtml(localizePath(item.url || '#', locale, defaultLocale, supported))}">${escapeHtml(item.title)}</a></h2>${item.excerpt ? `<p>${escapeHtml(item.excerpt)}</p>` : ''}</article>`).join('') : '<p>No results found.</p>'}`
         : '<p>Enter a keyword to search.</p>';
       const formHtml = `<form class="hf-search-form" role="search" method="get" action="${escapeHtml(localizePath('/search', locale, defaultLocale, supported))}"><label class="sr-only" for="hf-q">Search</label><input id="hf-q" type="search" name="q" value="${escapeHtml(query)}" placeholder="Search"><button class="hf-btn" type="submit">Search</button></form>`;
-      const doc = renderDocument({
+      const doc = await renderLocalized(c, site, locale, (includeTranslationClient) => renderDocument({
         config,
         site,
         content: { title: 'Search', description: query ? `Search results for ${query}` : 'Site search', seo: { noIndex: true } },
@@ -429,8 +461,9 @@ export function createApp(options: AppOptions = {}) {
         canonicalPath: '/search',
         origin,
         noIndex: true,
+        includeTranslationClient,
         customBodyHtml: `<h1 class="hf-page-title">Search</h1>${formHtml}${resultsHtml}`
-      });
+      }));
       return html(c, doc, 200, 'no-store');
     } catch (error) {
       const status = error instanceof HeadlessApiError ? error.status : 502;
@@ -647,9 +680,9 @@ export function createApp(options: AppOptions = {}) {
             error: noticeParam !== 'success'
           }
         : undefined;
-      const doc = renderDocument({
-        config,
-        site,
+      const doc = await renderLocalized(c, site, locale, (includeTranslationClient) => renderDocument({
+        config: config as ResolvedConfig,
+        site: site as SitePayload,
         content,
         route,
         locale,
@@ -657,8 +690,9 @@ export function createApp(options: AppOptions = {}) {
         canonicalPath,
         origin,
         noIndex,
+        includeTranslationClient,
         notice
-      });
+      }));
       const cacheControl = noIndex ? 'no-store' : CACHE_DOCUMENT;
       return html(c, doc, 200, cacheControl);
     } catch (error) {
