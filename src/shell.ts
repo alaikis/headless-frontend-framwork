@@ -6,6 +6,7 @@ import { buildHead } from './seo';
 import { buildThemeCss } from './theme';
 import { normalizeBlocks, renderAppBanner, renderBlocks, localizeAllBlockHrefs, heroImageForBlocks } from './render-blocks';
 import { translationTargetLang } from './translation';
+import { E2C_LOGO_SVG } from './logo';
 import { FRAMEWORK_NAME, FRAMEWORK_VERSION } from './version';
 
 export interface DocumentInput {
@@ -134,7 +135,7 @@ function headerHtml(input: {
   const secondaryCta = actionLink(header?.secondaryCta, localize, 'btn btn-sm btn-outline');
   const showLanguage = header?.showLanguage ?? supported.length > 1;
   const lang = showLanguage ? languageMenu(site, locale, currentPath, defaultLocale, supported) : '';
-  return `<header class="site-header${menuStyle === 'mega' ? ' site-header--mega' : ''}"><a class="site-brand" href="${escapeAttr(logoHref)}"><img class="site-brand-mark" src="/e2c-logo.svg?v=${escapeAttr(FRAMEWORK_VERSION)}" width="32" height="32" alt="" aria-hidden="true"><span class="site-brand-name">${escapeHtml(logo)}</span></a>${navHtml(navItems, currentPath, localize)}<div class="header-actions">${cta}${secondaryCta}${utilityLinks}${lang}</div><button type="button" class="mobile-nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-navigation"><span aria-hidden="true">☰</span></button></header>`;
+  return `<header class="site-header${menuStyle === 'mega' ? ' site-header--mega' : ''}"><a class="site-brand" href="${escapeAttr(logoHref)}"><span class="site-brand-mark" aria-hidden="true">${E2C_LOGO_SVG}</span><span class="site-brand-name">${escapeHtml(logo)}</span></a>${navHtml(navItems, currentPath, localize)}<div class="header-actions">${cta}${secondaryCta}${utilityLinks}${lang}</div><button type="button" class="mobile-nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-navigation"><span aria-hidden="true">☰</span></button></header>`;
 }
 
 function footerLink(link: HeaderLink | undefined, localize: (href: string) => string, className = ''): string {
@@ -152,7 +153,7 @@ function footerHtml(site: SitePayload, localize: (href: string) => string): stri
   const copyright = replaceYear(footer?.copyright || `© ${year} ${site.name}`);
   const brand = (footer?.brand || site.name).trim();
   const description = (footer?.description || '').trim();
-  const brandBlock = `<div><div class="hf-footer-brand-row"><img class="site-brand-mark site-brand-mark--footer" src="/e2c-logo.svg?v=${escapeAttr(FRAMEWORK_VERSION)}" width="24" height="24" alt="" aria-hidden="true"><strong>${escapeHtml(brand)}</strong></div>${description ? `<p class="muted">${escapeHtml(description)}</p>` : ''}</div>`;
+  const brandBlock = `<div><div class="hf-footer-brand-row"><span class="site-brand-mark site-brand-mark--footer" aria-hidden="true">${E2C_LOGO_SVG}</span><strong>${escapeHtml(brand)}</strong></div>${description ? `<p class="muted">${escapeHtml(description)}</p>` : ''}</div>`;
   const colsHtml = columns
     .map((col) => {
       const heading = col.heading || col.title || '';

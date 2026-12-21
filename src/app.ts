@@ -16,7 +16,7 @@ import { extractTextFromBlocks, normalizeBlocks } from './render-blocks';
 import { TRANSLATION_CLIENT_JS } from './translation-client';
 import { LAKER_TRANSLATION_IIFE } from './laker-iife';
 import { isPageTranslationEnabled, translateHtmlPage, translationTargetLang, type TranslationEnv } from './translation';
-import { E2C_LOGO_SVG } from './logo';
+import { E2C_FAVICON_SVG, E2C_LOGO_SVG } from './logo';
 import type { ContentResponse, Env, RouteEntry, SearchResponse, SitePayload, SiteResponse } from './types';
 import { FRAMEWORK_NAME, FRAMEWORK_VERSION, SPEC_VERSION } from './version';
 
@@ -447,7 +447,7 @@ export function createApp(options: AppOptions = {}) {
     return text(c, TRANSLATION_CLIENT_JS, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
   });
 
-  const serveLogo = () => new Response(E2C_LOGO_SVG, {
+  const serveSvg = (svg: string) => new Response(svg, {
     status: 200,
     headers: {
       'content-type': 'image/svg+xml; charset=utf-8',
@@ -455,9 +455,9 @@ export function createApp(options: AppOptions = {}) {
       'x-headless-framework': FRAMEWORK_VERSION
     }
   });
-  app.get('/e2c-logo.svg', serveLogo);
-  app.get('/favicon.svg', serveLogo);
-  app.get('/favicon.ico', serveLogo);
+  app.get('/e2c-logo.svg', () => serveSvg(E2C_LOGO_SVG));
+  app.get('/favicon.svg', () => serveSvg(E2C_FAVICON_SVG));
+  app.get('/favicon.ico', () => serveSvg(E2C_FAVICON_SVG));
 
   app.get('/robots.txt', (c) => {
     try {
