@@ -23,6 +23,74 @@ export interface AppOptions {
 const CACHE_DOCUMENT = 'public, max-age=0, s-maxage=300, stale-while-revalidate=600';
 const CACHE_DATA = 'public, max-age=0, s-maxage=120, stale-while-revalidate=600';
 
+const CLIENT_SCRIPT = `(function(){
+  "use strict";
+  function closeMenus(except){
+    document.querySelectorAll("details.hf-mobile-details[open], details.hf-lang[open]").forEach(function(details){
+      if (details !== except) details.removeAttribute("open");
+    });
+  }
+  document.querySelectorAll(".hf-mobile-toggle").forEach(function(toggle){
+    toggle.setAttribute("aria-expanded", "false");
+    var details = toggle.closest("details");
+    if (details) {
+      details.addEventListener("toggle", function(){
+        toggle.setAttribute("aria-expanded", details.hasAttribute("open") ? "true" : "false");
+        if (details.hasAttribute("open")) closeMenus(details);
+      });
+    }
+  });
+  document.addEventListener("keydown", function(event){
+    if (event.key === "Escape") closeMenus(null);
+  });
+  document.addEventListener("click", function(event){
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!target.closest("details")) closeMenus(null);
+  });
+  function notice(form, text, isError){
+    var el = form.querySelector("[data-hff-status]");
+    if (!el) {
+      el = document.createElement("div");
+      el.setAttribute("data-hff-status", "");
+      el.setAttribute("role", "status");
+      form.insertBefore(el, form.firstChild);
+    }
+    el.className = "hf-notice" + (isError ? " hf-notice--error" : "");
+    el.textContent = text;
+  }
+  document.querySelectorAll("form.hf-form").forEach(function(form){
+    form.addEventListener("submit", function(event){
+      var action = form.getAttribute("action") || "";
+      if (!action.startsWith("/api/hff/") || typeof fetch !== "function") return;
+      event.preventDefault();
+      var payload = {};
+      new FormData(form).forEach(function(value, key){ payload[key] = String(value); });
+      notice(form, "Sending...", false);
+      fetch(action, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(payload)
+      }).then(function(res){ return res.json().then(function(data){ return { ok: res.ok, status: res.status, data: data }; }); }).then(function(result){
+        if (result.ok && result.data && result.data.ok) {
+          notice(form, "Thank you. Your submission was received.", false);
+          form.reset();
+          return;
+        }
+        if (result.status === 401) {
+          var returnTo = encodeURIComponent(window.location.pathname + window.location.search);
+          window.location.assign("/login?returnTo=" + returnTo);
+          return;
+        }
+        var message = result.data && typeof result.data.error === "string" ? result.data.error : "Submission failed. Please try again.";
+        notice(form, message, true);
+      }).catch(function(){
+        notice(form, "Submission failed. Please try again.", true);
+      });
+    });
+  });
+})();`;
+
 function originFor(c: Context, config: ResolvedConfig): string {
   const configured = config.publicOrigin.replace(/\/+$/, '');
   if (configured) return configured;
@@ -160,6 +228,17 @@ export function createApp(options: AppOptions = {}) {
       version: FRAMEWORK_VERSION,
       specVersion,
       loadingSpec: 'headless-frontend-framework/v1'
+    });
+  });
+
+  app.get('/hf-client.js', (c) => {
+    return new Response(CLIENT_SCRIPT, {
+      status: 200,
+      headers: {
+        'content-type': 'application/javascript; charset=utf-8',
+        'cache-control': 'public, max-age=3600',
+        'x-headless-framework': FRAMEWORK_VERSION
+      }
     });
   });
 

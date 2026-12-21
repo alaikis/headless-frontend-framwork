@@ -52,17 +52,39 @@
       "theme": {
         "tokens": {
           "--hf-color-bg": "#ffffff",
-          "--hf-color-brand": "#00b96b",
-          "--hf-color-text": "#111111",
-          "--hf-font": "system-ui, sans-serif"
+          "--hf-color-surface": "#ffffff",
+          "--hf-color-surface-2": "#f7f8fa",
+          "--hf-color-surface-3": "#f0f2f5",
+          "--hf-color-text": "#000624",
+          "--hf-color-text-2": "#42454c",
+          "--hf-color-text-3": "#6b6f80",
+          "--hf-color-border": "#e5e7eb",
+          "--hf-color-brand": "#116dff",
+          "--hf-color-brand-strong": "#0b4bb0",
+          "--hf-color-accent": "#ff5a1f",
+          "--hf-radius": "8px",
+          "--hf-font": "Wix Madefor Text, Inter, sans-serif"
         },
         "css": "/* optional; sanitized, <= 20000 chars */"
       },
+      "header": {
+        "logo": "E2C ENERGY",
+        "logoHref": "/",
+        "utilityLinks": [{ "label": "Partner Login", "href": "/login" }],
+        "navigation": [{ "label": "Services", "href": "/cooperation", "children": [{ "label": "Professional Installers", "href": "/cooperation/installers" }] }],
+        "cta": { "label": "Apply for Cooperation", "href": "/cooperation" },
+        "secondaryCta": { "label": "Brand Partnership", "href": "/partner-program/brand-apply" },
+        "showLanguage": true,
+        "menuStyle": "dropdown"
+      },
       "navigation": [{ "label": "Home", "href": "/" }],
       "footer": {
-        "columns": [{ "title": "Company", "links": [{ "label": "About", "href": "/about" }] }],
-        "copyright": "© Demo Store",
-        "note": ""
+        "brand": "E2C Energy",
+        "description": "European new energy distribution and service platform.",
+        "columns": [{ "heading": "Company", "links": [{ "label": "About", "href": "/about" }] }],
+        "links": [{ "label": "Privacy Policy", "href": "/privacy-policy" }],
+        "copyright": "© {year} Demo Store",
+        "ctaPrimary": { "label": "Apply for Cooperation", "href": "/cooperation" }
       },
       "aso": { "...见 2.6..." }
     }
@@ -71,7 +93,9 @@
 ```
 
 - 框架先不带 locale 请求 `/site` 获取 `defaultLocale` 与 `locales`，然后用协商后的 locale 再请求（非默认语言时）。
-- `theme.tokens` 仅允许 `--hf-*` / `--*` 形式的 CSS 变量名与安全值；框架自动生成 CSS variables；`theme.css` 会被过滤危险语法并截断 20k 字符。
+- `theme.tokens` 仅允许 `--hf-*` / `--*` 形式的 CSS 变量名与安全值；框架自动生成 CSS variables 与旧站别名（`--brand-primary`、`--brand-accent`、`--surface-1..3`、`--text-1..3`、`--border-color`、`--radius`、`--font-family`）；`theme.css` 会被过滤危险语法并截断 20k 字符。
+- `header` 与 `footer` 为可选标准字段，通常由 CMS 的 Header/Footer globals 生成；缺失时框架回退 `navigation`/极简 footer。`footer.copyright` 中的 `{year}` 由框架替换为当前年份。Header/Footer 全局文档本身不得出现在 `/routes`、`/content`、sitemap 或搜索索引中。
+- 框架忽略后端返回的任何 `custom_js` 字段：不输出也不执行任意后端脚本；移动端菜单、语言切换、搜索、表单反馈与 capabilities 入口由框架受控脚本 `/hf-client.js` 实现。
 
 ### 2.3 `GET /routes`（必选）
 
@@ -181,14 +205,22 @@
 
 | type | props | 说明 |
 |---|---|---|
-| `hero` | `eyebrow?` `title` `subtitle?` `image?` `imageAlt?` `actions?[{label,href,style?}]` | 首屏主视觉；建议页面第一个区块 |
+| `hero` | `eyebrow?` `title` `subtitle?` `image?` `imageAlt?` `actions?[{label,href,style?}]` | 首屏主视觉（简单版）；建议页面第一个区块 |
+| `media_hero` | `eyebrow?` `kicker?` `title` `subtitle?` `image?` `video?` `imageAlt?` `compact?` `fadeBottom?` `variant?` `stats?: string[]` `actions?[{label,href,variant?}]` | 沉浸式媒体主视觉，支持图片/静音循环视频与数据标签 |
 | `rich_text` | `title?` `body: string \| string[]` | 纯文本段落（双换行分段），不接受 HTML |
 | `features` | `title?` `columns? 1..4` `items:[{title,text,image?}]` | 特性网格 |
 | `cards` | `title?` `columns? 1..4` `items:[{title,text?,image?,href?}]` | 卡片列表/导航 |
-| `cta` | `title` `text?` `actions?` | 行动号召 |
+| `image_cards` | `eyebrow?` `title?` `subtitle?` `columns? 1..6` `variant?` `sectionStyle?` `items:[{image?,eyebrow?,title,subtitle?,text?,links?}]` `actions?` | 图片卡片网格（支持 glass/coop 等样式变体） |
+| `chips` | `eyebrow?` `title?` `subtitle?` `variant?` `surface?` `items:[{label,href?}]` `gallery?` `actions?` | 标签/能力胶囊列表，可附图库与按钮 |
+| `media_text` | `eyebrow?` `title?` `paragraphs?` `bullets? string[]` `note?` `footnote?` `image?` `imageAlt?` `mediaPosition? 'left'\|'right'` `sectionStyle?` `headOutside?` `actions?` | 图文并排（原 `image_text` 兼容映射） |
+| `cta_band` | `title` `text?` `image?` `variant?` `actions?[{label,href,variant?}]` | 横幅式行动号召（可带背景图与 immersive 变体） |
+| `cta` | `title` `text?` `actions?` | 行动号召（简单版） |
 | `faq` | `title?` `items:[{question,answer}]` | 可折叠 FAQ，自动生成 `FAQPage` JSON-LD |
 | `gallery` | `title?` `columns? 1..4` `items:[{image,alt?,caption?,href?}]` | 图库 |
-| `image_text` | `title?` `text?` `image?` `imageAlt?` `imagePosition? 'left'\|'right'` `actions?` | 图文并排 |
+| `image_text` | `title?` `text?` `image?` `imageAlt?` `imagePosition? 'left'\|'right'` `actions?` | 图文并排（旧别名，渲染为 `media_text`） |
+| `form` | `title?` `text?` `formKey` `capability? 'forms'\|'auth'` `fields?` `submitLabel?` | 表单（见 6.1） |
+
+未知区块安全渲染为占位提示或注释，不影响其他区块；新增 `variant`/`sectionStyle`/`surface`/`mediaPosition` 仅接受 `^[a-z0-9-]{1,24}$` 并映射为样式 class，未知值忽略。
 
 ## 4. SEO / GEO / ASO 标准输出（框架负责）
 
@@ -269,13 +301,13 @@
 
 | 标准端点 | e2c-cms 数据来源 / 行为 |
 |---|---|
-| `GET /api/headless/v1/site` | `site` + `languages` + `navigation` + `site_theme`/`theme_json` + `seo_json` + `settings.aso` → `SitePayload` |
-| `GET /api/headless/v1/routes` | 已发布 `content(type=page/post)` + legacy 固定路由（`/products`、`/cooperation` 等）→ `RouteEntry[]` |
-| `GET /api/headless/v1/content?path=` | 优先 home/CMS 页面（`contentBodyToBlocks` 转换 Puck/标准区块）；无 CMS 内容时由 `legacyPageContent()` 提供标准 blocks；缺失返回 404 |
-| `GET /api/headless/v1/search?q=` | Drizzle 对已发布内容做标题/slug/正文检索，映射为 `{title,url,excerpt}` |
+| `GET /api/headless/v1/site` | `site` + `languages` + `navigation` + `site_theme`/`theme_json` + `seo_json` + `settings.aso` + 已发布 `header`/`footer` globals → `SitePayload`（含 `header` 与完整 `footer`） |
+| `GET /api/headless/v1/routes` | 已发布 `content(type=page/post)` 的规范路径（`www-*` slug 映射为 `/about` 等）+ 系统路由（`/products`、`/case-studies`、`/news`、`/login`、`/account`、`/search`）；排除 `header`/`footer`/占位页，去重 |
+| `GET /api/headless/v1/content?path=` | 按规范路径命中已发布 CMS 页面（`contentBodyToBlocks` 转换 Puck/标准区块，含 `media_hero`/`image_cards`/`chips`/`media_text`/`cta_band`）；`/login`、`/account`、`/products*`、`/case-studies`、`/news` 由系统逻辑提供；缺失返回 404 |
+| `GET /api/headless/v1/search?q=` | Drizzle 对已发布内容做标题/slug/正文检索，结果 URL 使用规范路径并排除内部页 |
 
 实现细节：
-- 纯转换逻辑在 `src/lib/headless-adapter.ts`（主题 tokens → `--hf-*`、SEO 映射、Puck blocks → 标准 blocks、legacy 页面 blocks、路由构造），有 `headless-adapter.spec.ts` 覆盖。
-- `e2c-cms/webapp/src/index.ts` 已替换为薄入口，导入 vendored 加载框架 `webapp/src/framework/*`（来自本仓库 `1.00.000`）；
-- `webapp/wrangler.jsonc` 已改为标准环境变量：`HEADLESS_API_ORIGIN=https://mpapi.e2c-energy.com`、`HEADLESS_SITE=www`、`PUBLIC_ORIGIN=https://webapp.e2c-energy.com`、`SEO_INDEXING=false`。
-- 旧 webapp 的客户端交互（购物车/登录/账户表单、弹窗/consent 脚本等）目前由标准页面上的链接/联系入口承接；如需完整交互能力，需在后续规范版本中定义可选 capabilities（forms/auth/commerce）并在框架中提供通用运行时扩展。
+- 纯转换逻辑在 `src/lib/headless-adapter.ts`（主题 tokens → `--hf-*`、`header`/`footer` globals 映射、Puck blocks → 标准 blocks、`www-*` → 规范路径、路由构造与过滤），有 `headless-adapter.spec.ts` 覆盖。
+- `e2c-cms/webapp/src/index.ts` 已替换为薄入口，导入 vendored 加载框架 `webapp/src/framework/*`（来自本仓库 `1.02.000`）；
+- `webapp/wrangler.jsonc` 使用标准环境变量：`HEADLESS_API_ORIGIN=https://mpapi.e2c-energy.com`、`HEADLESS_SITE=www`、`PUBLIC_ORIGIN=https://webapp.e2c-energy.com`、`SEO_INDEXING=true`。
+- 客户端交互（移动端菜单、语言切换、搜索、表单反馈、popup/consent 配置、auth/commerce 入口）由框架受控脚本 `/hf-client.js` 与 `site.capabilities` 驱动；后端返回的 `custom_js` 不会被输出或执行。

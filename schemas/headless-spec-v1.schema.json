@@ -31,6 +31,37 @@
       },
       "required": ["label", "href"]
     },
+    "headerLink": {
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "href": { "type": "string" },
+        "variant": { "type": "string" }
+      },
+      "required": ["label", "href"]
+    },
+    "headerNavItem": {
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "href": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/headerLink" } }
+      },
+      "required": ["label", "href"]
+    },
+    "siteHeader": {
+      "type": "object",
+      "properties": {
+        "logo": { "type": "string" },
+        "logoHref": { "type": "string" },
+        "utilityLinks": { "type": "array", "items": { "$ref": "#/$defs/headerLink" } },
+        "navigation": { "type": "array", "items": { "$ref": "#/$defs/headerNavItem" } },
+        "cta": { "$ref": "#/$defs/headerLink" },
+        "secondaryCta": { "$ref": "#/$defs/headerLink" },
+        "showLanguage": { "type": "boolean" },
+        "menuStyle": { "type": "string", "enum": ["dropdown", "mega", "inline"] }
+      }
+    },
     "site": {
       "type": "object",
       "properties": {
@@ -46,9 +77,33 @@
             "css": { "type": "string", "maxLength": 20000 }
           }
         },
+        "header": { "$ref": "#/$defs/siteHeader" },
         "navigation": { "type": "array", "items": { "$ref": "#/$defs/navigationItem" } },
-        "footer": { "type": "object" },
-        "aso": { "type": "object" }
+        "footer": {
+          "type": "object",
+          "properties": {
+            "brand": { "type": "string" },
+            "description": { "type": "string" },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "heading": { "type": "string" },
+                  "title": { "type": "string" },
+                  "links": { "type": "array", "items": { "$ref": "#/$defs/headerLink" } }
+                }
+              }
+            },
+            "links": { "type": "array", "items": { "$ref": "#/$defs/headerLink" } },
+            "copyright": { "type": "string" },
+            "note": { "type": "string" },
+            "ctaPrimary": { "$ref": "#/$defs/headerLink" },
+            "ctaSecondary": { "$ref": "#/$defs/headerLink" }
+          }
+        },
+        "aso": { "type": "object" },
+        "capabilities": { "type": "object" }
       },
       "required": ["key", "name", "defaultLocale"]
     },

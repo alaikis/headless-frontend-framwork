@@ -453,6 +453,179 @@ describe('headless frontend framework', () => {
     expect(commerceBody.data?.ok).toBe(true);
   });
 
+  it('emits semantic theme tokens and legacy aliases with sanitized custom CSS', async () => {
+    const base = makeFetch();
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname.endsWith('/site')) {
+        const site: SitePayload = {
+          ...baseSite,
+          theme: {
+            tokens: {
+              '--hf-color-brand': '#116dff',
+              '--hf-color-brand-strong': '#0b4bb0',
+              '--hf-color-accent': '#ff5a1f',
+              '--hf-color-surface-2': '#f7f8fa',
+              '--hf-color-surface-3': '#f0f2f5',
+              '--hf-color-text-2': '#42454c',
+              '--hf-color-text-3': '#6b6f80',
+              '--hf-color-border': '#e5e7eb',
+              '--hf-radius': '8px',
+              '--hf-font': 'Wix Madefor Text, Inter, "Segoe UI", sans-serif'
+            },
+            css: '.hf-probe{color:#116dff}<script>alert(1)</script>'
+          }
+        };
+        return new Response(JSON.stringify({ code: 0, msg: 'ok', data: { specVersion: '1.0', site } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('--hf-color-brand:#116dff');
+    expect(html).toContain('--hf-color-accent:#ff5a1f');
+    expect(html).toContain('--hf-color-surface-2:#f7f8fa');
+    expect(html).toContain('--hf-color-text-2:#42454c');
+    expect(html).toContain('--brand-primary:var(--hf-color-brand)');
+    expect(html).toContain('--brand-accent:var(--hf-color-accent)');
+    expect(html).toContain('--surface-2:var(--hf-color-surface-2)');
+    expect(html).toContain('.hf-probe{color:#116dff}');
+    expect(html).not.toContain('<script>alert(1)</script>');
+  });
+
+  it('renders CMS header and footer globals with dropdown nav, utility links, CTAs and footer columns', async () => {
+    const base = makeFetch();
+    const site: SitePayload = {
+      ...baseSite,
+      header: {
+        logo: 'E2C ENERGY',
+        logoHref: '/',
+        utilityLinks: [{ label: 'Partner Login', href: '/login' }, { label: 'Search', href: '/search' }],
+        navigation: [{ label: 'Services', href: '/cooperation', children: [{ label: 'Professional Installers', href: '/cooperation/installers' }] }],
+        cta: { label: 'Apply for Cooperation', href: '/cooperation' },
+        secondaryCta: { label: 'Brand Partnership', href: '/partner-program/brand-apply' },
+        showLanguage: true,
+        menuStyle: 'dropdown'
+      },
+      footer: {
+        brand: 'E2C Energy',
+        description: 'European new energy distribution and service platform.',
+        columns: [{ heading: 'Services', links: [{ label: 'Professional Installers', href: '/cooperation/installers' }] }],
+        links: [{ label: 'Privacy Policy', href: '/privacy-policy' }],
+        copyright: '© {year} E2C Energy. All rights reserved.',
+        ctaPrimary: { label: 'Apply for Cooperation', href: '/cooperation' }
+      }
+    };
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname.endsWith('/site')) {
+        return new Response(JSON.stringify({ code: 0, msg: 'ok', data: { specVersion: '1.0', site } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('E2C ENERGY');
+    expect(html).toContain('Partner Login');
+    expect(html).toContain('Professional Installers');
+    expect(html).toContain('Apply for Cooperation');
+    expect(html).toContain('Brand Partnership');
+    expect(html).toContain('Privacy Policy');
+    expect(html).toContain(`© ${new Date().getFullYear()} E2C Energy. All rights reserved.`);
+    expect(html).not.toContain('{year}');
+    expect(html).toContain('hf-nav-dropdown');
+    expect(html).toContain('hf-mobile-toggle');
+    expect(html).toContain('hf-lang');
+    expect(html).toContain('European new energy distribution and service platform.');
+  });
+
+  it('renders media_hero, image_cards, chips, media_text and cta_band safely', async () => {
+    const base = makeFetch();
+    const content: ContentResponse = {
+      path: '/',
+      title: 'Home',
+      body: {
+        blocks: [
+          {
+            type: 'media_hero',
+            props: {
+              eyebrow: 'B2B', kicker: 'E2C B.V.', title: 'European new energy distribution',
+              subtitle: 'Lead text', image: 'https://cdn.example.com/hero.jpg',
+              video: 'https://cdn.example.com/hero.mp4', variant: 'immersive', compact: false, fadeBottom: true,
+              stats: ['Model A', 'Model B'],
+              actions: [
+                { label: 'Choose model', href: '/cooperation', variant: 'primary' },
+                { label: 'Brand partnership', href: '/partner-program/brand-apply', variant: 'secondary' }
+              ]
+            }
+          },
+          {
+            type: 'image_cards',
+            props: {
+              title: 'Models', columns: 4, variant: 'coop', sectionStyle: 'glass',
+              items: [{ image: 'https://cdn.example.com/a.jpg', eyebrow: 'Core', title: 'Installers', text: 'Project cooperation', links: [{ label: 'View', href: '/cooperation/installers', variant: 'outline' }] }]
+            }
+          },
+          { type: 'chips', props: { title: 'Capabilities', variant: 'capability', surface: 'muted', items: [{ label: 'Brand management' }] } },
+          { type: 'media_text', props: { title: 'About', paragraphs: ['P1', 'P2'], bullets: ['B1'], image: 'https://cdn.example.com/b.jpg', imageAlt: 'B', mediaPosition: 'right', sectionStyle: 'muted' } },
+          { type: 'cta_band', props: { title: 'Ready?', text: 'Talk to us', image: 'https://cdn.example.com/c.jpg', variant: 'immersive-bottom', actions: [{ label: 'Apply', href: '/cooperation', variant: 'primary' }] } },
+          { type: 'unknown_widget', props: { title: 'x', href: 'javascript:alert(1)' } }
+        ]
+      }
+    };
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname.endsWith('/content') && url.searchParams.get('path') === '/') {
+        return new Response(JSON.stringify({ code: 0, msg: 'ok', data: content }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('hf-media-hero--immersive');
+    expect(html).toContain('hero.mp4');
+    expect(html).toContain('hf-grid');
+    expect(html).toContain('hf-card--coop');
+    expect(html).toContain('hf-chips');
+    expect(html).toContain('hf-media-text');
+    expect(html).toContain('hf-cta-band--immersive-bottom');
+    expect(html).not.toContain('javascript:alert(1)');
+    expect(html).toContain('hf-block-unknown');
+    expect(html).toContain('Model A');
+    expect(html).toContain('Brand management');
+  });
+
+  it('adds controlled client script, ignores custom_js and redirects account 401 to login', async () => {
+    const base = makeFetch();
+    const site = { ...baseSite, ...({ custom_js: 'window.__evil=1' } as Record<string, unknown>) } as SitePayload;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname.endsWith('/site')) {
+        return new Response(JSON.stringify({ code: 0, msg: 'ok', data: { specVersion: '1.0', site } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname.endsWith('/content') && url.searchParams.get('path') === '/account') {
+        return new Response(JSON.stringify({ code: 401, msg: 'unauthorized', data: null }), { status: 401, headers: { 'content-type': 'application/json' } });
+      }
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('/hf-client.js');
+    expect(html).not.toContain('window.__evil');
+    expect(html).not.toContain('custom_js');
+
+    const script = await app.request('/hf-client.js', {}, env);
+    expect(script.status).toBe(200);
+    expect(script.headers.get('content-type')).toContain('javascript');
+    const js = await script.text();
+    expect(js).toContain('hf-mobile-toggle');
+    expect(js).not.toContain('eval(');
+
+    const loginRes = await app.request('/account', { headers: { accept: 'text/html' } }, env);
+    expect(loginRes.status).toBe(303);
+    expect(loginRes.headers.get('location')).toBe('/login?returnTo=%2Faccount');
+  });
+
   it('keeps version files consistent with the 1.00.000 scheme', () => {
     const version = readFileSync(resolve(ROOT, 'VERSION'), 'utf8').trim();
     expect(version).toMatch(/^\d+\.\d{2}\.\d{3}$/);
