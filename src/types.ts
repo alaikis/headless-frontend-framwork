@@ -59,6 +59,12 @@ export interface ThemeConfig {
   css?: string;
 }
 
+export interface CapabilitiesConfig {
+  forms?: { enabled?: boolean; submitPath?: string };
+  auth?: { enabled?: boolean; loginPath?: string; logoutPath?: string; accountPath?: string; cookieName?: string };
+  commerce?: { enabled?: boolean; productsPath?: string; cartPath?: string; checkoutPath?: string };
+}
+
 export interface SitePayload {
   key: string;
   name: string;
@@ -69,6 +75,7 @@ export interface SitePayload {
   navigation?: NavigationItem[];
   footer?: FooterConfig;
   aso?: AsoConfig;
+  capabilities?: CapabilitiesConfig;
 }
 
 export interface SiteResponse {

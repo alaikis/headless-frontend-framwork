@@ -8,6 +8,7 @@ export interface RenderContext {
   defaultLocale: string;
   supportedLocales: string[];
   localize: (href: string) => string;
+  path?: string;
 }
 
 interface RenderedBlock {
@@ -167,6 +168,52 @@ function renderCards(props: Record<string, unknown>, ctx: RenderContext): Render
   };
 }
 
+function renderFormBlock(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const formKey = str(props.formKey).trim();
+  const capability = str(props.capability).trim() === 'auth' ? 'auth' : 'forms';
+  if (!formKey || !/^[a-zA-Z0-9_-]{1,64}$/.test(formKey)) return { html: '' };
+  const action = capability === 'auth' ? `/api/hff/auth/${formKey}` : `/api/hff/forms/${formKey}`;
+  const fields = arr(props.fields)
+    .map((item) => {
+      const field = record(item);
+      const name = str(field.name).trim();
+      if (!name || !/^[a-zA-Z0-9_-]{1,64}$/.test(name)) return '';
+      const label = str(field.label) || name;
+      const type = str(field.type) || 'text';
+      const required = field.required ? ' required' : '';
+      const placeholder = str(field.placeholder);
+      const id = `hf-${formKey}-${name}`;
+      let control = '';
+      if (type === 'textarea') {
+        control = `<textarea id="${escapeHtml(id)}" name="${escapeHtml(name)}" rows="${Math.min(Math.max(Number(field.rows) || 4, 2), 8)}"${required}${placeholder ? ` placeholder="${escapeHtml(placeholder)}"` : ''}></textarea>`;
+      } else if (type === 'select') {
+        const options = arr(field.options).map((opt) => {
+          const o = record(opt);
+          const value = str(o.value ?? o.label ?? opt);
+          return `<option value="${escapeHtml(value)}">${escapeHtml(str(o.label ?? value))}</option>`;
+        }).join('');
+        control = `<select id="${escapeHtml(id)}" name="${escapeHtml(name)}"${required}>${options}</select>`;
+      } else if (type === 'hidden') {
+        control = `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(str(field.value))}">`;
+      } else {
+        const inputType = ['text', 'email', 'tel', 'number', 'date', 'password', 'url'].includes(type) ? type : 'text';
+        control = `<input id="${escapeHtml(id)}" type="${inputType}" name="${escapeHtml(name)}"${required}${placeholder ? ` placeholder="${escapeHtml(placeholder)}"` : ''}>`;
+      }
+      if (type === 'hidden') return control;
+      return `<label class="hf-field" for="${escapeHtml(id)}"><span>${escapeHtml(label)}${field.required ? ' *' : ''}</span>${control}</label>`;
+    })
+    .filter(Boolean);
+  if (fields.length === 0) return { html: '' };
+  const hidden = Object.entries(record(props.hiddenFields))
+    .map(([key, value]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(str(value))}">`)
+    .join('');
+  const title = str(props.title);
+  const text = str(props.text);
+  return {
+    html: `<section class="hf-section hf-form-section">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p class="hf-lead">${escapeHtml(text)}</p>` : ''}<form class="hf-form" method="post" action="${escapeHtml(action)}">${hidden}${fields.join('')}<button class="hf-btn" type="submit">${escapeHtml(str(props.submitLabel) || 'Submit')}</button></form></section>`
+  };
+}
+
 export function renderAppBanner(aso: AsoConfig | undefined, locale: string, localize: (href: string) => string): string {
   if (!aso || !aso.appName || aso.smartBanner?.enabled === false) return '';
   const links: string[] = [];
@@ -213,6 +260,9 @@ export function renderBlocks(
           break;
         case 'cards':
           result = renderCards(props, ctx);
+          break;
+        case 'form':
+          result = renderFormBlock(props, ctx);
           break;
         default:
           result = { html: `<!-- unsupported block: ${escapeHtml(block.type)} -->` };

@@ -230,6 +230,39 @@
 - [ ] 提供可选 `/search`（否则 `/search` 仅空结果）
 - [ ] 所有响应 JSON 包 `{ code: 0, msg, data }`
 
+## 6.1 可选标准 Capabilities（v1.0+）
+
+`site.capabilities` 可声明后端支持的可选能力；框架据此启用标准交互路由，未声明时对应页面仍可作为普通内容页渲染：
+
+```json
+{
+  "capabilities": {
+    "forms": { "enabled": true },
+    "auth": { "enabled": true, "loginPath": "/login", "logoutPath": "/logout", "accountPath": "/account" },
+    "commerce": { "enabled": true, "productsPath": "/products", "cartPath": "/cart", "checkoutPath": "/cart" }
+  }
+}
+```
+
+### Forms
+- 标准区块 `form`：`{ type: "form", props: { title?, text?, formKey, capability?: "forms"|"auth", fields:[{name,label,type,required?,placeholder?,options?,value?}], submitLabel? } }`
+- 框架路由 `POST /api/hff/forms/:key` 代理到后端 `POST /api/headless/v1/forms/:key`（JSON 字段）；成功后 303 返回原页面并附 `hff_notice=success`，失败附 `hff_notice=error&hff_msg=...`。
+- 后端表单提交必须做必填/类型/长度/防垃圾校验并返回 `{code:0,data:{id}}` 或 `code=400`。
+
+### Auth
+- 标准端点：`POST /api/headless/v1/auth/login` `{email,password}` → `data:{token,user}`；`GET /auth/me`（`Authorization: Bearer <token>`）→ `data:{user}`；`POST /auth/logout`。
+- 框架路由：
+  - `POST /api/hff/auth/login`：代理登录，将 token 写入 HttpOnly/Secure/SameSite=Lax cookie `hff_auth`，303 跳转 `returnTo`/`/account`；
+  - `POST /api/hff/auth/logout` 或 `GET /logout`：清除 cookie；
+  - `GET /api/hff/auth/me`：返回当前登录用户；
+  - 访问需登录页面（后端 `/content` 返回 401）时自动 302 跳转 `loginPath`。
+- 框架在调用后端 `/content`、`/api/hff/auth/*`、`/api/hff/commerce/*` 时携带 `Authorization: Bearer <cookie token>`。
+
+### Commerce
+- 标准端点（经后端适配）：`GET /commerce/products`、`GET/POST/PUT/DELETE /commerce/cart/:cartKey/...`、`POST /commerce/cart/:cartKey/checkout`、`GET /commerce/account/orders`、`GET /commerce/manifest`、`GET /commerce/payment-methods`。
+- 框架代理 `ALL /api/hff/commerce/*` → 后端 `.../api/headless/v1/commerce/*`（仅允许 `[A-Za-z0-9/_-]` 路径、禁止 `..`，转发 cookie 对应 Bearer token，`Cache-Control: no-store`）。
+- 商品列表/详情可由后端以标准 blocks + `cards` 形式输出（e2c-cms 适配器在 ERP 不可用时回退到标准目录）。
+
 ## 7. E2C CMS 适配实现（已落地）
 
 `e2c-cms` 已在 `src/routes/headless.ts` 实现标准适配端点（挂载于 `/api/headless/v1`，无需员工登录，带 CORS/限流/缓存）：

@@ -19,6 +19,7 @@ export interface DocumentInput {
   status?: number;
   noIndex?: boolean;
   customBodyHtml?: string;
+  notice?: { text: string; error?: boolean };
 }
 
 function navHtml(items: NavigationItem[] | undefined, currentPath: string, localize: (href: string) => string): string {
@@ -82,10 +83,13 @@ export function renderDocument(input: DocumentInput): string {
   const themeCss = buildThemeCss(site.theme?.tokens, site.theme?.css);
   const isHeroFirst = blocks.some((block) => block?.type === 'hero');
   const pageTitle = !isHeroFirst && content.title ? `<h1 class="hf-page-title">${escapeHtml(content.title)}</h1>` : '';
+  const noticeHtml = input.notice?.text
+    ? `<div class="hf-notice${input.notice.error ? ' hf-notice--error' : ''}" role="status">${escapeHtml(input.notice.text)}</div>`
+    : '';
   const bodyHtml =
     input.customBodyHtml !== undefined
-      ? input.customBodyHtml
-      : `${pageTitle}${rendered.html}`;
+      ? `${noticeHtml}${input.customBodyHtml}`
+      : `${noticeHtml}${pageTitle}${rendered.html}`;
   const banner = renderAppBanner(site.aso, locale, localize);
   const header = `<header class="hf-shell-header"><div class="hf-container hf-header-inner"><a class="hf-brand" href="${escapeAttr(localize('/'))}">${escapeHtml(site.name)}</a>${navHtml(site.navigation, input.path, localize)}</div></header>`;
   return `<!DOCTYPE html>

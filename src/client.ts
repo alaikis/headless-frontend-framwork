@@ -66,13 +66,16 @@ export class HeadlessClient {
   async get<T>(
     path: string,
     params: Record<string, string | number | undefined> = {},
-    options: { bypassCache?: boolean } = {}
+    options: { bypassCache?: boolean; headers?: Record<string, string>; authToken?: string } = {}
   ): Promise<T> {
     const url = this.buildUrl(path, params);
+    const headers: Record<string, string> = { accept: 'application/json', ...(options.headers || {}) };
+    if (options.authToken) headers.authorization = `Bearer ${options.authToken}`;
+    const cacheable = !options.authToken && !options.headers;
     const ttl = this.config.cacheTtlMs;
     const cached = responseCache.get(url);
     const now = Date.now();
-    if (!options.bypassCache && ttl > 0 && cached && cached.expiresAt > now) {
+    if (!options.bypassCache && cacheable && ttl > 0 && cached && cached.expiresAt > now) {
       return cached.value as T;
     }
 
@@ -81,7 +84,7 @@ export class HeadlessClient {
     try {
       const response = await this.fetchImpl(url, {
         method: 'GET',
-        headers: { accept: 'application/json' },
+        headers,
         signal: controller.signal
       });
       const text = await response.text();
@@ -99,10 +102,11 @@ export class HeadlessClient {
           payload && typeof payload === 'object' && 'msg' in payload
             ? String((payload as { msg?: unknown }).msg ?? `HTTP ${response.status}`)
             : `HTTP ${response.status}`;
-        throw new HeadlessApiError(response.status === 404 ? 404 : 502, message, path);
+        const status = response.status === 401 || response.status === 403 || response.status === 404 ? response.status : 502;
+        throw new HeadlessApiError(status, message, path);
       }
       const value = normalizeEnvelope<T>(payload, path, response.status);
-      if (ttl > 0 && !options.bypassCache) {
+      if (ttl > 0 && !options.bypassCache && cacheable) {
         if (responseCache.size >= MAX_CACHE_ENTRIES) {
           const firstKey = responseCache.keys().next().value;
           if (typeof firstKey === 'string') responseCache.delete(firstKey);
@@ -111,10 +115,59 @@ export class HeadlessClient {
       }
       return value;
     } catch (error) {
-      if (!options.bypassCache && cached) return cached.value as T;
+      if (!options.bypassCache && cacheable && cached) return cached.value as T;
       if (error instanceof HeadlessApiError) throw error;
       const message = error instanceof Error ? error.message : 'Headless API request failed';
       throw new HeadlessApiError(502, message, path);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async post<T>(
+    path: string,
+    body: unknown,
+    options: { headers?: Record<string, string>; authToken?: string } = {}
+  ): Promise<T> {
+    const url = this.buildUrl(path, {});
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      ...(options.headers || {})
+    };
+    if (options.authToken) headers.authorization = `Bearer ${options.authToken}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    try {
+      const response = await this.fetchImpl(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body ?? {}),
+        signal: controller.signal
+      });
+      const text = await response.text();
+      let payload: unknown = null;
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          throw new HeadlessApiError(response.ok ? 502 : response.status, 'Invalid JSON from headless API', path);
+        }
+      }
+      if (!response.ok) {
+        const message =
+          payload && typeof payload === 'object' && 'msg' in payload
+            ? String((payload as { msg?: unknown }).msg ?? `HTTP ${response.status}`)
+            : `HTTP ${response.status}`;
+        const status = response.status === 400 || response.status === 401 || response.status === 403 || response.status === 404
+          ? response.status
+          : 502;
+        throw new HeadlessApiError(status, message, path);
+      }
+      return normalizeEnvelope<T>(payload, path, response.status);
+    } catch (error) {
+      if (error instanceof HeadlessApiError) throw error;
+      throw new HeadlessApiError(502, error instanceof Error ? error.message : 'Headless API request failed', path);
     } finally {
       clearTimeout(timer);
     }
@@ -128,8 +181,8 @@ export class HeadlessClient {
     return this.get<RoutesResponse>('/routes', { locale }, { bypassCache });
   }
 
-  content(path: string, locale: string, bypassCache = false): Promise<ContentResponse> {
-    return this.get<ContentResponse>('/content', { path, locale }, { bypassCache });
+  content(path: string, locale: string, bypassCache = false, authToken?: string): Promise<ContentResponse> {
+    return this.get<ContentResponse>('/content', { path, locale }, { bypassCache: bypassCache || Boolean(authToken), authToken });
   }
 
   search(query: string, locale: string, page = 1): Promise<SearchResponse> {

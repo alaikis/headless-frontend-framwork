@@ -6,6 +6,7 @@ import { clearHeadlessCache } from '../src/client';
 import type { Env, SitePayload, ContentResponse, RouteEntry } from '../src/types';
 
 const ROOT = resolve(__dirname, '..');
+const CURRENT_VERSION = readFileSync(resolve(ROOT, 'VERSION'), 'utf8').trim();
 
 const baseSite: SitePayload = {
   key: 'demo',
@@ -195,6 +196,15 @@ function makeFetch(options: { calls?: Map<string, number>; failContent?: boolean
         total: 1
       });
     }
+    if (endpoint === 'forms/contact') {
+      return json({ submitted: true, id: 'f-1' });
+    }
+    if (endpoint === 'auth/login') {
+      return json({ token: 'token-123', user: { email: 'demo@example.com' } });
+    }
+    if (endpoint.startsWith('commerce/')) {
+      return json({ items: [], ok: true });
+    }
     return json({ error: 'unknown endpoint' }, 404);
   };
   return { fetchImpl, calls };
@@ -249,7 +259,7 @@ describe('headless frontend framework', () => {
     expect(html).not.toContain('--hf-evil');
     expect(html).toContain('class="hf-app-banner"');
     expect(html).toContain('Get Demo App');
-    expect(res.headers.get('x-headless-framework')).toBe('1.00.000');
+    expect(res.headers.get('x-headless-framework')).toBe(CURRENT_VERSION);
   });
 
   it('localizes locale-prefixed paths and links', async () => {
@@ -376,10 +386,71 @@ describe('headless frontend framework', () => {
     const health = await app.request('/health', {}, env);
     expect(health.status).toBe(200);
     const body = await health.json() as Record<string, unknown>;
-    expect(body.version).toBe('1.00.000');
+    expect(body.version).toBe(CURRENT_VERSION);
     expect(body.specVersion).toBe('1.0');
     const bad = await app.request('/', {}, { HEADLESS_API_ORIGIN: '' });
     expect(bad.status).toBe(502);
+  });
+
+  it('renders form blocks and proxies form and auth capability submissions', async () => {
+    const formContent: ContentResponse = {
+      path: '/contact',
+      title: 'Contact',
+      body: {
+        blocks: [
+          {
+            type: 'form',
+            props: {
+              title: 'Contact us',
+              formKey: 'contact',
+              fields: [
+                { name: 'email', label: 'Email', type: 'email', required: true },
+                { name: 'message', label: 'Message', type: 'textarea', required: true }
+              ],
+              submitLabel: 'Send'
+            }
+          }
+        ]
+      }
+    };
+    const base = makeFetch();
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname.endsWith('/content') && url.searchParams.get('path') === '/contact') {
+        return new Response(JSON.stringify({ code: 0, msg: 'ok', data: formContent }), { headers: { 'content-type': 'application/json' } });
+      }
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const page = await app.request('/contact', {}, env);
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('class="hf-form"');
+    expect(html).toContain('action="/api/hff/forms/contact"');
+    expect(html).toContain('name="email"');
+
+    const submit = await app.request('/api/hff/forms/contact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', referer: 'https://site.example.com/contact' },
+      body: 'email=a%40b.com&message=hi'
+    }, env);
+    expect(submit.status).toBe(200);
+    expect(await submit.json()).toMatchObject({ ok: true, id: 'f-1' });
+
+    const login = await app.request('/api/hff/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'demo@example.com', password: 'secret12' })
+    }, env);
+    expect(login.status).toBe(303);
+    expect(login.headers.get('location')).toBe('/account');
+    expect(login.headers.get('set-cookie')).toContain('hff_auth=token-123');
+
+    const commerce = await app.request('/api/hff/commerce/products', {}, env);
+    expect(commerce.status).toBe(200);
+    const commerceBody = await commerce.json() as { code?: number; data?: { ok?: boolean } };
+    expect(commerceBody.code).toBe(0);
+    expect(commerceBody.data?.ok).toBe(true);
   });
 
   it('keeps version files consistent with the 1.00.000 scheme', () => {

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { resolveConfig, type ResolvedConfig } from './config';
 import { HeadlessApiError, HeadlessClient } from './client';
-import { detectLocaleFromRequest, localizePath, normalizeLocaleTag, supportedLocaleCodes } from './i18n';
+import { detectLocaleFromRequest, localizePath, normalizeLocaleTag, readCookie, supportedLocaleCodes } from './i18n';
 import { normalizePath, escapeHtml } from './security';
 import { renderDocument } from './shell';
 import {
@@ -113,8 +113,39 @@ async function renderErrorDocument(
   return html(c, doc, status, 'no-store');
 }
 
+async function readCapabilityBody(c: Context): Promise<Record<string, string>> {
+  const contentType = c.req.header('content-type') || '';
+  let raw: Record<string, unknown> = {};
+  if (contentType.includes('application/json')) {
+    raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  } else {
+    raw = (await c.req.parseBody().catch(() => ({}))) as Record<string, unknown>;
+  }
+  const data: Record<string, string> = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key.length > 64) continue;
+    if (typeof value === 'object' && value !== null) continue;
+    if (count++ >= 40) break;
+    data[key] = String(value ?? '').slice(0, 5000);
+  }
+  return data;
+}
+
+function safeReturnPath(raw: string | null | undefined, fallback: string): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return fallback;
+  return raw;
+}
+
+function redirect(location: string, setCookie?: string): Response {
+  const headers: Record<string, string> = { location };
+  if (setCookie) headers['set-cookie'] = setCookie;
+  return new Response(null, { status: 303, headers });
+}
+
 export function createApp(options: AppOptions = {}) {
   const app = new Hono<{ Bindings: Env }>();
+  const rawFetch: typeof fetch = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
   app.get('/health', (c) => {
     let specVersion = SPEC_VERSION;
@@ -309,6 +340,132 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
+  app.post('/api/hff/forms/:key', async (c) => {
+    const key = c.req.param('key') || '';
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) return json(c, { ok: false, error: 'invalid form key' }, 400, 'no-store');
+    try {
+      const config = resolveConfig(c.env);
+      const client = new HeadlessClient(config, options.fetchImpl);
+      const data = await readCapabilityBody(c);
+      const token = readCookie(c.req.header('cookie'), 'hff_auth') || undefined;
+      let id = '';
+      try {
+        const result = await client.post<{ id?: string; submitted?: boolean }>(`/forms/${key}`, data, { authToken: token });
+        id = String(result?.id ?? '');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Submission failed';
+        if ((c.req.header('accept') || '').includes('application/json')) {
+          return json(c, { ok: false, error: message }, 400, 'no-store');
+        }
+        const ref = safeReturnPath(c.req.header('referer'), '/');
+        const sep = ref.includes('?') ? '&' : '?';
+        return redirect(`${ref}${sep}hff_notice=error&hff_msg=${encodeURIComponent(message.slice(0, 160))}`);
+      }
+      if ((c.req.header('accept') || '').includes('application/json')) {
+        return json(c, { ok: true, id }, 200, 'no-store');
+      }
+      const ref = safeReturnPath(c.req.header('referer'), '/');
+      const sep = ref.includes('?') ? '&' : '?';
+      return redirect(`${ref}${sep}hff_notice=success`);
+    } catch {
+      return json(c, { ok: false, error: 'form service unavailable' }, 502, 'no-store');
+    }
+  });
+
+  app.post('/api/hff/auth/:action', async (c) => {
+    const action = c.req.param('action');
+    if (action !== 'login' && action !== 'logout') return json(c, { ok: false, error: 'unsupported auth action' }, 404, 'no-store');
+    try {
+      const config = resolveConfig(c.env);
+      const client = new HeadlessClient(config, options.fetchImpl);
+      const token = readCookie(c.req.header('cookie'), 'hff_auth') || undefined;
+      if (action === 'logout') {
+        if (token) {
+          await client.post('/auth/logout', {}, { authToken: token }).catch(() => undefined);
+        }
+        return redirect('/', 'hff_auth=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+      }
+      const body = await readCapabilityBody(c);
+      const email = String(body.email || '').trim();
+      const password = String(body.password || '');
+      if (!email || !password) {
+        const ref = safeReturnPath(body.returnTo || c.req.header('referer'), '/login');
+        const sep = ref.includes('?') ? '&' : '?';
+        return redirect(`${ref}${sep}hff_notice=error&hff_msg=${encodeURIComponent('Email and password are required.')}`);
+      }
+      let authToken = '';
+      try {
+        const result = await client.post<{ token?: string }>('/auth/login', { email, password });
+        authToken = String(result?.token || '');
+        if (!authToken) throw new Error('invalid login response');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Login failed';
+        if ((c.req.header('accept') || '').includes('application/json')) {
+          return json(c, { ok: false, error: message }, 401, 'no-store');
+        }
+        const ref = safeReturnPath(body.returnTo || c.req.header('referer'), '/login');
+        const sep = ref.includes('?') ? '&' : '?';
+        return redirect(`${ref}${sep}hff_notice=error&hff_msg=${encodeURIComponent(message.slice(0, 160))}`);
+      }
+      const returnTo = safeReturnPath(body.returnTo, '/account');
+      return redirect(returnTo, `hff_auth=${encodeURIComponent(authToken)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 7}`);
+    } catch {
+      return json(c, { ok: false, error: 'auth service unavailable' }, 502, 'no-store');
+    }
+  });
+
+  app.get('/api/hff/auth/me', async (c) => {
+    try {
+      const config = resolveConfig(c.env);
+      const client = new HeadlessClient(config, options.fetchImpl);
+      const token = readCookie(c.req.header('cookie'), 'hff_auth') || undefined;
+      if (!token) return json(c, { ok: false, error: 'unauthorized' }, 401, 'no-store');
+      const user = await client.get('/auth/me', {}, { authToken: token });
+      return json(c, { ok: true, user }, 200, 'no-store');
+    } catch (error) {
+      const status = error instanceof HeadlessApiError && error.status === 401 ? 401 : 502;
+      return json(c, { ok: false, error: 'unauthorized' }, status, 'no-store');
+    }
+  });
+
+  app.on(['GET', 'POST', 'PUT', 'DELETE'], '/api/hff/commerce/*', async (c) => {
+    const rawPath = c.req.path.replace(/^\/api\/hff\/commerce\//, '');
+    if (!rawPath || !/^[a-zA-Z0-9/_-]+$/.test(rawPath) || rawPath.includes('..')) {
+      return json(c, { ok: false, error: 'invalid commerce path' }, 400, 'no-store');
+    }
+    try {
+      const config = resolveConfig(c.env);
+      const token = readCookie(c.req.header('cookie'), 'hff_auth') || '';
+      const url = new URL(`${config.apiOrigin}/api/headless/v1/commerce/${rawPath}`);
+      url.searchParams.set('site', config.site);
+      for (const [key, value] of new URL(c.req.url).searchParams.entries()) {
+        if (!url.searchParams.has(key)) url.searchParams.set(key, value);
+      }
+      const headers: Record<string, string> = { accept: 'application/json' };
+      if (token) headers.authorization = `Bearer ${token}`;
+      const method = c.req.method;
+      const init: RequestInit = { method, headers };
+      if (method !== 'GET' && method !== 'HEAD') {
+        const body = await c.req.text();
+        if (body) {
+          headers['content-type'] = 'application/json';
+          init.body = body;
+        }
+      }
+      const res = await rawFetch(url.toString(), init);
+      const text = await res.text();
+      return new Response(text, {
+        status: res.status,
+        headers: {
+          'content-type': res.headers.get('content-type') || 'application/json; charset=utf-8',
+          'cache-control': 'no-store'
+        }
+      });
+    } catch {
+      return json(c, { ok: false, error: 'commerce service unavailable' }, 502, 'no-store');
+    }
+  });
+
   app.on(['GET', 'HEAD'], '*', async (c) => {
     let config: ResolvedConfig | null = null;
     let client: HeadlessClient | null = null;
@@ -339,14 +496,32 @@ export function createApp(options: AppOptions = {}) {
       requestPath = normalizePath(detection.path || '/');
       site = locale === defaultLocale ? boot : await loadSiteSafe(client, locale, bypassCache).catch(() => boot);
       const origin = originFor(c, config);
+      const authCookieName = site.capabilities?.auth?.cookieName || 'hff_auth';
+      const authToken = readCookie(c.req.header('cookie'), authCookieName) || undefined;
+      const logoutPath = normalizePath(site.capabilities?.auth?.logoutPath || '/logout');
+      const defaultLocaleCode = normalizeLocaleTag(site.defaultLocale || 'en');
+      const supportedLocales = supportedLocaleCodes(site.locales, defaultLocaleCode);
+      if (authToken && requestPath === logoutPath) {
+        await client.post('/auth/logout', {}, { authToken }).catch(() => undefined);
+        return redirect(
+          localizePath('/', locale, defaultLocaleCode, supportedLocales),
+          `${authCookieName}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+        );
+      }
 
       const [routesResult, contentResult] = await Promise.allSettled([
         client.routes(locale, bypassCache),
-        client.content(requestPath, locale, bypassCache)
+        client.content(requestPath, locale, bypassCache, authToken)
       ]);
 
       if (contentResult.status === 'rejected') {
         const error = contentResult.reason;
+        if (error instanceof HeadlessApiError && error.status === 401) {
+          const loginPath = site.capabilities?.auth?.loginPath || '/login';
+          const localizedLogin = localizePath(normalizePath(loginPath), locale, defaultLocaleCode, supportedLocales);
+          const returnTo = localePathFor(requestPath, locale, site);
+          return redirect(`${localizedLogin}?returnTo=${encodeURIComponent(returnTo)}`);
+        }
         const status = error instanceof HeadlessApiError && error.status === 404 ? 404 : 502;
         if (status === 404) {
           return renderErrorDocument(c, client, config, site, locale, requestPath, 404, 'Page not found', 'The requested page could not be found.', true);
@@ -364,6 +539,16 @@ export function createApp(options: AppOptions = {}) {
       }
       const canonicalPath = content.seo?.canonical || localePathFor(content.path || requestPath, locale, site);
       const noIndex = Boolean(content.seo?.noIndex || route?.noIndex || !config.indexing);
+      const noticeParam = c.req.query('hff_notice');
+      const notice = noticeParam
+        ? {
+            text:
+              noticeParam === 'success'
+                ? 'Thank you. Your submission was received.'
+                : String(c.req.query('hff_msg') || 'Something went wrong. Please try again.').slice(0, 200),
+            error: noticeParam !== 'success'
+          }
+        : undefined;
       const doc = renderDocument({
         config,
         site,
@@ -373,7 +558,8 @@ export function createApp(options: AppOptions = {}) {
         path: requestPath,
         canonicalPath,
         origin,
-        noIndex
+        noIndex,
+        notice
       });
       const cacheControl = noIndex ? 'no-store' : CACHE_DOCUMENT;
       return html(c, doc, 200, cacheControl);
