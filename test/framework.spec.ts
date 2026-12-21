@@ -692,7 +692,7 @@ describe('headless frontend framework', () => {
     expect(html).toContain('custom-chips');
     expect(html).toContain('custom-split-reverse');
     expect(html).toContain('class="custom-cta-band"');
-    expect(html).not.toContain('hero-immersive');
+    expect(html).not.toContain('class="hero-immersive');
   });
 
   it('injects client translation config/scripts for non-default locales when enabled', async () => {

@@ -380,6 +380,19 @@ function renderMediaHero(props: Record<string, unknown>, ctx: RenderContext): Re
   const stats = textList(props.stats);
   const compact = props.compact === true || props.compact === 'yes' || props.compact === 'true';
   const fadeBottom = props.fadeBottom === true || props.fadeBottom === 'yes' || props.fadeBottom === 'true';
+  const fullHeight = props.fullHeight === true || props.fullHeight === 'yes' || props.fullHeight === 'true';
+  const heroBrands = arr(props.brands)
+    .map((item) => {
+      const row = record(item);
+      const name = str(row.name ?? row.title).trim();
+      if (!name) return '';
+      const role = str(row.role ?? row.identity).trim();
+      const href = safeHref(str(row.href));
+      return `<${href ? `a href="${escapeHtml(ctx.localize(href))}"` : 'div'} class="hf-hero-brand">${row.logo ? `<img src="${escapeHtml(safeImageUrl(str(row.logo)))}" alt="${escapeAttr(name)}" loading="lazy">` : ''}<strong>${escapeHtml(name)}</strong>${role ? `<span>${escapeHtml(role)}</span>` : ''}</${href ? 'a' : 'div'}>`;
+    })
+    .filter(Boolean)
+    .join('');
+  const heroBrandsHtml = heroBrands ? `<div class="hf-hero-brands" aria-label="Brand partners">${heroBrands}</div>` : '';
   const actions = actionsHtml(props.actions, ctx, 'hero-actions');
   const kickerHtml = kicker ? `<span class="hero-kicker">${escapeHtml(kicker)}</span>` : '';
   const statsHtml = stats.length ? `<div class="hero-stats">${stats.map((item) => `<span>${escapeHtml(item)}</span>`).join('')}</div>` : '';
@@ -401,7 +414,7 @@ function renderMediaHero(props: Record<string, unknown>, ctx: RenderContext): Re
       : '<div class="hero-bg"></div>';
     const decoration = '<div class="hero-3d" aria-hidden="true"><div class="hero-3d-grid"></div><div class="hero-3d-orb hero-3d-orb--a"></div><div class="hero-3d-orb hero-3d-orb--b"></div><div class="hero-3d-ring"></div></div>';
     return {
-      html: `<section class="${escapeAttr(resolved.className || 'hero-immersive')}" data-hf-block="media-hero">${videoHtml}${background}<div class="hero-overlay"></div>${decoration}<div class="container">${eyebrow && !kicker ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}</div></section>`
+      html: `<section class="${escapeAttr(resolved.className || 'hero-immersive')}${fullHeight ? ' hf-hero-fullscreen' : ''}" data-hf-block="media-hero">${videoHtml}${background}<div class="hero-overlay"></div>${decoration}<div class="container">${eyebrow && !kicker ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}${heroBrandsHtml}</div></section>`
     };
   }
   const standardClass = [resolved.className || 'media-hero', compact ? 'compact' : ''].filter(Boolean).join(' ');
@@ -677,7 +690,7 @@ function renderContentForm(props: Record<string, unknown>, ctx: RenderContext): 
     })
     .filter(Boolean)
     .join('');
-  const formHtml = `<form class="hf-form form-grid" method="post" action="/api/hff/forms/${escapeAttr(formKey)}" data-cms-form data-site="${escapeAttr(ctx.site.key || 'www')}">${hiddenInputs}${fieldsHtml}<button class="btn" type="submit">${escapeHtml(str(props.submitLabel) || 'Submit')}</button><div data-hff-status data-form-result role="status"></div>${str(props.privacyText) ? `<p class="muted">${inlineMd(props.privacyText, ctx)}</p>` : ''}</form>`;
+  const formHtml = `<form class="hf-form form-grid" method="post" action="/api/hff/forms/${escapeAttr(formKey)}" data-cms-form data-site="${escapeAttr(ctx.site.key || 'www')}" data-success-message="${escapeAttr(str(props.successMessage) || 'Thank you! Our team will contact you within 24 hours.')}">${hiddenInputs}${fieldsHtml}<button class="btn" type="submit">${escapeHtml(str(props.submitLabel) || 'Submit')}</button><div data-hff-status data-form-result role="status"></div>${str(props.privacyText) ? `<p class="muted">${inlineMd(props.privacyText, ctx)}</p>` : ''}</form>`;
   const asideParts: string[] = [];
   if (str(props.asideEyebrow)) asideParts.push(`<p class="eyebrow">${escapeHtml(str(props.asideEyebrow))}</p>`);
   if (str(props.asideTitle)) asideParts.push(`<h3>${escapeHtml(str(props.asideTitle))}</h3>`);
@@ -784,6 +797,71 @@ function renderContentSection(props: Record<string, unknown>, ctx: RenderContext
   };
 }
 
+function renderBrandWall(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const items = arr(props.items)
+    .map((item) => {
+      const row = record(item);
+      const name = str(row.title ?? row.name).trim();
+      if (!name) return '';
+      const image = safeImageUrl(str(row.image ?? row.logo));
+      const href = safeHref(str(row.href));
+      const inner = `${image ? `<img class="hf-brand-logo" src="${escapeHtml(image)}" alt="${escapeAttr(name)}" loading="lazy">` : `<span class="hf-brand-wordmark">${escapeHtml(name)}</span>`}${row.role ? `<span class="hf-brand-role">${escapeHtml(str(row.role))}</span>` : ''}${row.text ? `<p>${escapeHtml(str(row.text))}</p>` : ''}`;
+      return href ? `<a class="hf-brand-card" href="${escapeHtml(ctx.localize(href))}">${inner}</a>` : `<div class="hf-brand-card">${inner}</div>`;
+    })
+    .filter(Boolean);
+  if (items.length === 0) return { html: '' };
+  return {
+    html: sectionWrap(ctx, 'brand_wall', 'standard', `${sectionHead(props)}<div class="hf-brand-wall">${items.join('')}</div>`, ' data-hf-block="brand-wall"')
+  };
+}
+
+function renderProductGrid(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const items = arr(props.items)
+    .map((item) => {
+      const row = record(item);
+      const title = str(row.title).trim();
+      if (!title) return '';
+      const href = safeHref(str(row.href));
+      const image = safeImageUrl(str(row.image));
+      return `<article class="hf-product-card">${href ? `<a class="hf-product-media" href="${escapeHtml(ctx.localize(href))}">${image ? `<img src="${escapeHtml(image)}" alt="${escapeAttr(title)}" loading="lazy" decoding="async">` : `<span class="hf-product-placeholder">${escapeHtml(title.slice(0, 1))}</span>`}</a>` : ''}<div class="hf-product-body"><h3>${href ? `<a href="${escapeHtml(ctx.localize(href))}">${escapeHtml(title)}</a>` : escapeHtml(title)}</h3>${row.text ? `<p>${escapeHtml(str(row.text))}</p>` : ''}${href ? `<a class="hf-product-link" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(str(row.cta) || 'View product')} →</a>` : ''}</div></article>`;
+    })
+    .filter(Boolean);
+  if (items.length === 0) {
+    return { html: sectionWrap(ctx, 'product_grid', 'standard', `${sectionHead(props)}<p class="hf-muted-note">The product catalogue is being updated. Contact our team for current availability.</p>`, ' data-hf-block="product-grid"') };
+  }
+  const columns = Math.min(Math.max(Number(props.columns) || 4, 1), 4);
+  return {
+    html: sectionWrap(ctx, 'product_grid', 'standard', `${sectionHead(props)}<div class="hf-product-grid" style="--hf-product-cols:${columns}">${items.join('')}</div>`, ' data-hf-block="product-grid"')
+  };
+}
+
+function renderProductDetail(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const title = str(props.title).trim();
+  const images = textList(props.images).map((item) => safeImageUrl(item)).filter(Boolean);
+  const mainImage = images[0] || '';
+  const params = arr(props.params)
+    .map((item) => {
+      const row = record(item);
+      const label = str(row.label).trim();
+      const value = str(row.value).trim();
+      return label && value ? `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>` : '';
+    })
+    .filter(Boolean);
+  const datasheet = safeHref(str(props.datasheetUrl));
+  const video = safeHref(str(props.videoUrl));
+  return {
+    html: `<section class="site-section hf-product-detail-section" data-hf-block="product-detail"><div class="container"><div class="hf-product-detail"><div class="hf-product-gallery">${mainImage ? `<img class="hf-product-main-image" src="${escapeHtml(mainImage)}" alt="${escapeAttr(title)}" loading="eager">` : '<div class="hf-product-placeholder hf-product-placeholder--large">E2C</div>'}<div class="hf-product-thumbs">${images.length ? images.map((image, index) => `<button type="button" class="hf-product-thumb${index === 0 ? ' is-active' : ''}" data-hf-gallery-thumb="${escapeHtml(image)}"><img src="${escapeHtml(image)}" alt="" loading="lazy"></button>`).join('') : ''}</div></div><div class="hf-product-info">${str(props.eyebrow) ? `<p class="eyebrow">${escapeHtml(str(props.eyebrow))}</p>` : ''}<h1>${escapeHtml(title)}</h1>${str(props.model) ? `<p class="hf-product-model">${escapeHtml(str(props.model))}</p>` : ''}${params.length ? `<table class="hf-spec-table"><tbody>${params.join('')}</tbody></table>` : ''}<div class="hf-product-actions"><button type="button" class="btn btn-outline" data-open-lead-modal data-lead-subject="Stock check: ${escapeAttr(title)}">${escapeHtml(str(props.stockLabel) || 'Check Stock')}</button><button type="button" class="btn" data-open-lead-modal data-lead-subject="Inquiry: ${escapeAttr(title)}">Inquire Now</button></div><div class="hf-product-resources">${datasheet ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(datasheet))}">Download Datasheet</a>` : ''}${video ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(video)}" target="_blank" rel="noopener">Watch Video</a>` : '<span class="hf-muted-note">Video coming soon</span>'}</div></div></div></div></section>`
+  };
+}
+
+function renderMapEmbed(props: Record<string, unknown>): RenderedBlock {
+  const embedUrl = str(props.embedUrl);
+  if (!/^https:\/\/(?:www\.)?(?:google\.[a-z.]+\/maps|maps\.google\.[a-z.]+\/)/i.test(embedUrl)) return { html: '' };
+  return {
+    html: `<section class="site-section hf-map-section" data-hf-block="map"><div class="container">${props.title ? `<div class="section-head"><h2>${escapeHtml(str(props.title))}</h2></div>` : ''}<div class="hf-map-embed"><iframe src="${escapeAttr(embedUrl)}" title="${escapeAttr(str(props.title) || 'Google Map')}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div></div></section>`
+  };
+}
+
 export function renderAppBanner(aso: AsoConfig | undefined, locale: string, localize: (href: string) => string): string {
   if (!aso || !aso.appName || aso.smartBanner?.enabled === false) return '';
   const links: string[] = [];
@@ -861,6 +939,18 @@ export function renderBlocks(
           break;
         case 'content_section':
           result = renderContentSection(props, ctx);
+          break;
+        case 'brand_wall':
+          result = renderBrandWall(props, ctx);
+          break;
+        case 'product_grid':
+          result = renderProductGrid(props, ctx);
+          break;
+        case 'product_detail':
+          result = renderProductDetail(props, ctx);
+          break;
+        case 'map_embed':
+          result = renderMapEmbed(props);
           break;
         default:
           result = { html: `<div class="hf-block-unknown" role="note">Unsupported block: ${escapeHtml(block.type)}</div><!-- unsupported block: ${escapeHtml(block.type)} -->` };

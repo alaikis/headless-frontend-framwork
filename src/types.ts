@@ -123,6 +123,7 @@ export interface SitePayload {
   theme?: ThemeConfig;
   blockSchema?: BlockSchemaConfig;
   translation?: SiteTranslationConfig;
+  whatsapp?: { enabled: boolean; items: Array<{ label: string; href: string }> };
   header?: SiteHeader;
   navigation?: NavigationItem[];
   footer?: FooterConfig;

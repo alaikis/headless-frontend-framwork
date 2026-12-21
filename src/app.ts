@@ -168,6 +168,69 @@ const CLIENT_SCRIPT = `(function(){
     var status = document.querySelector("[data-consent-status]");
     if (status) status.textContent = "Your preferences are stored on this device.";
   }
+  var leadModal = document.getElementById("hf-lead-modal");
+  function openLeadModal(subject){
+    if (!leadModal) return;
+    leadModal.hidden = false;
+    document.body.classList.add("hf-modal-open");
+    var source = leadModal.querySelector('[name="lead_source"]');
+    if (source) source.value = subject || "";
+    var first = leadModal.querySelector("input:not([type=hidden]),textarea");
+    if (first && first.focus) { try { first.focus(); } catch (e) {} }
+  }
+  function closeLeadModal(){
+    if (!leadModal) return;
+    leadModal.hidden = true;
+    document.body.classList.remove("hf-modal-open");
+  }
+  document.addEventListener("click", function(event){
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    var trigger = target.closest("[data-open-lead-modal]");
+    if (trigger) {
+      event.preventDefault();
+      openLeadModal(trigger.getAttribute("data-lead-subject") || "");
+      return;
+    }
+    if (target.closest("[data-close-lead-modal]")) { closeLeadModal(); return; }
+    var quoteLink = target.closest('a[href="#quote"],a[href="#inquire"]');
+    if (quoteLink) { event.preventDefault(); openLeadModal("Quote request"); return; }
+    var wa = document.getElementById("hf-whatsapp");
+    if (wa) {
+      var toggle = target.closest(".hf-whatsapp-toggle");
+      if (toggle) {
+        var open = wa.classList.toggle("is-open");
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      } else if (!target.closest(".hf-whatsapp")) {
+        wa.classList.remove("is-open");
+        var t = wa.querySelector(".hf-whatsapp-toggle"); if (t) t.setAttribute("aria-expanded", "false");
+      }
+    }
+  });
+  document.addEventListener("keydown", function(event){ if (event.key === "Escape") closeLeadModal(); });
+  document.querySelectorAll("[data-hf-gallery-thumb]").forEach(function(button){
+    button.addEventListener("click", function(){
+      var root = button.closest(".hf-product-detail");
+      if (!root) return;
+      var main = root.querySelector(".hf-product-main-image");
+      if (main) main.setAttribute("src", button.getAttribute("data-hf-gallery-thumb") || "");
+      root.querySelectorAll(".hf-product-thumb").forEach(function(el){ el.classList.remove("is-active"); });
+      button.classList.add("is-active");
+    });
+  });
+  var cookieBanner = document.getElementById("hf-cookie-banner");
+  if (cookieBanner) {
+    try {
+      if (!document.cookie.match(/(?:^|;\\s*)e2c_consent=/)) cookieBanner.hidden = false;
+    } catch (e) {}
+    cookieBanner.querySelectorAll("[data-cookie-action]").forEach(function(button){
+      button.addEventListener("click", function(){
+        var accept = button.getAttribute("data-cookie-action") === "accept";
+        try { writeConsent({ necessary: true, analytics: accept, marketing: accept }); } catch (e) {}
+        cookieBanner.hidden = true;
+      });
+    });
+  }
   var consentInputs = Array.prototype.slice.call(document.querySelectorAll("[data-consent-setting]"));
   if (consentInputs.length) {
     var consentValues = readConsent();
@@ -217,7 +280,7 @@ const CLIENT_SCRIPT = `(function(){
         body: JSON.stringify(payload)
       }).then(function(res){ return res.json().then(function(data){ return { ok: res.ok, status: res.status, data: data }; }); }).then(function(result){
         if (result.ok && result.data && result.data.ok) {
-          notice(form, "Thank you. Your submission was received.", false);
+          notice(form, form.getAttribute("data-success-message") || "Thank you. Your submission was received.", false);
           form.reset();
           return;
         }
