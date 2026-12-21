@@ -230,11 +230,19 @@
 - [ ] 提供可选 `/search`（否则 `/search` 仅空结果）
 - [ ] 所有响应 JSON 包 `{ code: 0, msg, data }`
 
-## 7. E2C CMS 适配映射（将现有 `/api/public/*` 纳入标准）
+## 7. E2C CMS 适配实现（已落地）
 
-现有 `e2c-cms` 可作为标准后端，只需提供一个薄适配层（`/api/headless/v1/{site,routes,content,search}`）：
-- `/site` ← `/api/public/site` + `/api/public/navigation` + `/api/theme` 组装 `SitePayload`。
-- `/routes` ← 已发布 content 列表（type=page/post）+ navigation 路径 → `RouteEntry[]`。
-- `/content` ← `/api/public/content/:type/:slug`（或按 path 查 slug）→ 转换为 `title/seo/body.blocks/alternates`。
-- 主题模板/Puck/Block 可映射为标准 blocks 或封装为后端渲染后的标准区块（禁止把整页 HTML 硬编码进框架）。
-- 最终 `e2c-cms/webapp` 只保留框架 Worker：设置 `HEADLESS_API_ORIGIN=https://<cms-api>`，不再在 webapp 内硬编码品牌页面与文案。
+`e2c-cms` 已在 `src/routes/headless.ts` 实现标准适配端点（挂载于 `/api/headless/v1`，无需员工登录，带 CORS/限流/缓存）：
+
+| 标准端点 | e2c-cms 数据来源 / 行为 |
+|---|---|
+| `GET /api/headless/v1/site` | `site` + `languages` + `navigation` + `site_theme`/`theme_json` + `seo_json` + `settings.aso` → `SitePayload` |
+| `GET /api/headless/v1/routes` | 已发布 `content(type=page/post)` + legacy 固定路由（`/products`、`/cooperation` 等）→ `RouteEntry[]` |
+| `GET /api/headless/v1/content?path=` | 优先 home/CMS 页面（`contentBodyToBlocks` 转换 Puck/标准区块）；无 CMS 内容时由 `legacyPageContent()` 提供标准 blocks；缺失返回 404 |
+| `GET /api/headless/v1/search?q=` | Drizzle 对已发布内容做标题/slug/正文检索，映射为 `{title,url,excerpt}` |
+
+实现细节：
+- 纯转换逻辑在 `src/lib/headless-adapter.ts`（主题 tokens → `--hf-*`、SEO 映射、Puck blocks → 标准 blocks、legacy 页面 blocks、路由构造），有 `headless-adapter.spec.ts` 覆盖。
+- `e2c-cms/webapp/src/index.ts` 已替换为薄入口，导入 vendored 加载框架 `webapp/src/framework/*`（来自本仓库 `1.00.000`）；
+- `webapp/wrangler.jsonc` 已改为标准环境变量：`HEADLESS_API_ORIGIN=https://mpapi.e2c-energy.com`、`HEADLESS_SITE=www`、`PUBLIC_ORIGIN=https://webapp.e2c-energy.com`、`SEO_INDEXING=false`。
+- 旧 webapp 的客户端交互（购物车/登录/账户表单、弹窗/consent 脚本等）目前由标准页面上的链接/联系入口承接；如需完整交互能力，需在后续规范版本中定义可选 capabilities（forms/auth/commerce）并在框架中提供通用运行时扩展。

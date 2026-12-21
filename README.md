@@ -92,7 +92,7 @@ test/framework.spec.ts              端到端单测（mock headless backend）
 1. 后端实现 `docs/headless-frontend-spec-v1.md` 的 `/site`、`/routes`、`/content`（可选 `/search`）。
 2. 部署本框架，设置 `HEADLESS_API_ORIGIN` / `HEADLESS_SITE` / `PUBLIC_ORIGIN`。
 3. 访问 `/health`、`/`、`/sitemap.xml`、`/llms.txt`、`/app.webmanifest` 做验收。
-4. 现有 `e2c-cms` 的适配映射见规范第 7 节：只需在 CMS API 暴露标准接口，`e2c-cms/webapp` 最终退化为该框架的部署配置。
+4. `e2c-cms` 已实现标准适配端点（`src/routes/headless.ts`，`/api/headless/v1/*`），且 `e2c-cms/webapp` 已切换为本框架的薄入口；详见规范第 7 节。
 
 ## License
 
