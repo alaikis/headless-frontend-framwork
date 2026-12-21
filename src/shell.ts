@@ -134,7 +134,7 @@ function headerHtml(input: {
   const secondaryCta = actionLink(header?.secondaryCta, localize, 'btn btn-sm btn-outline');
   const showLanguage = header?.showLanguage ?? supported.length > 1;
   const lang = showLanguage ? languageMenu(site, locale, currentPath, defaultLocale, supported) : '';
-  return `<header class="site-header${menuStyle === 'mega' ? ' site-header--mega' : ''}"><a class="site-brand" href="${escapeAttr(logoHref)}">${escapeHtml(logo)}</a>${navHtml(navItems, currentPath, localize)}<div class="header-actions">${cta}${secondaryCta}${utilityLinks}${lang}</div><button type="button" class="mobile-nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-navigation"><span aria-hidden="true">☰</span></button></header>`;
+  return `<header class="site-header${menuStyle === 'mega' ? ' site-header--mega' : ''}"><a class="site-brand" href="${escapeAttr(logoHref)}"><img class="site-brand-mark" src="/e2c-logo.svg?v=${escapeAttr(FRAMEWORK_VERSION)}" width="32" height="32" alt="" aria-hidden="true"><span class="site-brand-name">${escapeHtml(logo)}</span></a>${navHtml(navItems, currentPath, localize)}<div class="header-actions">${cta}${secondaryCta}${utilityLinks}${lang}</div><button type="button" class="mobile-nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-navigation"><span aria-hidden="true">☰</span></button></header>`;
 }
 
 function footerLink(link: HeaderLink | undefined, localize: (href: string) => string, className = ''): string {
@@ -152,7 +152,7 @@ function footerHtml(site: SitePayload, localize: (href: string) => string): stri
   const copyright = replaceYear(footer?.copyright || `© ${year} ${site.name}`);
   const brand = (footer?.brand || site.name).trim();
   const description = (footer?.description || '').trim();
-  const brandBlock = `<div><strong>${escapeHtml(brand)}</strong>${description ? `<p class="muted">${escapeHtml(description)}</p>` : ''}</div>`;
+  const brandBlock = `<div><div class="hf-footer-brand-row"><img class="site-brand-mark site-brand-mark--footer" src="/e2c-logo.svg?v=${escapeAttr(FRAMEWORK_VERSION)}" width="24" height="24" alt="" aria-hidden="true"><strong>${escapeHtml(brand)}</strong></div>${description ? `<p class="muted">${escapeHtml(description)}</p>` : ''}</div>`;
   const colsHtml = columns
     .map((col) => {
       const heading = col.heading || col.title || '';
@@ -283,6 +283,24 @@ export function renderDocument(input: DocumentInput): string {
     translationTargetLang(locale) !== 'en';
   const hints = resourceHints(blocks, heroImage, showClientTranslation, input.origin);
   const translation = showClientTranslation ? translationScripts(site, locale) : '';
+  const speculationRules = JSON.stringify({
+    prefetch: [
+      {
+        source: 'document',
+        where: {
+          and: [
+            { href_matches: '/*' },
+            { not: { href_matches: '/api/*' } },
+            { not: { href_matches: '/account*' } },
+            { not: { href_matches: '/login*' } },
+            { not: { href_matches: '/logout*' } },
+            { not: { href_matches: '/cookie-settings*' } }
+          ]
+        },
+        eagerness: 'moderate'
+      }
+    ]
+  });
   const isHeroFirst = blocks.some((block) => ['hero', 'media_hero', 'prose', 'cookie_settings'].includes(block?.type));
   const pageTitle = !isHeroFirst && content.title ? `<h1 class="page-title">${escapeHtml(content.title)}</h1>` : '';
   const noticeHtml = input.notice?.text
@@ -304,12 +322,16 @@ export function renderDocument(input: DocumentInput): string {
   return `<!DOCTYPE html>
 <html lang="${escapeAttr(locale)}" dir="${dir}">
   <head>
+    <meta charset="utf-8">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=${escapeAttr(FRAMEWORK_VERSION)}">
     ${hints}
     ${head}
     <meta name="generator" content="${FRAMEWORK_NAME} ${FRAMEWORK_VERSION}">
     <style>${themeCss}</style>
+    <script type="speculationrules">${speculationRules}</script>
   </head>
-  <body>
+  <body${showClientTranslation ? ' class="hf-translating"' : ''}>
+    <div class="hf-route-progress" aria-hidden="true"></div>
     ${header}
     ${banner}
     <main class="site-main" id="main">
