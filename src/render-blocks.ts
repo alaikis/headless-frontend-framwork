@@ -1,5 +1,5 @@
 import type { AsoConfig, Block, SitePayload } from './types';
-import { escapeHtml, safeHref, safeImageUrl } from './security';
+import { escapeHtml, escapeAttr, safeHref, safeImageUrl } from './security';
 import { localizeHref } from './i18n';
 
 export interface RenderContext {
@@ -42,42 +42,100 @@ function textList(value: unknown): string[] {
   return text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
 }
 
-function linkHtml(label: unknown, href: unknown, ctx: RenderContext, variant?: string): string {
-  const text = str(label).trim();
-  const url = safeHref(str(href));
-  if (!text) return '';
-  if (!url) return '';
-  const localized = ctx.localize(url);
-  const kind = safeVariant(variant);
-  const buttonClass = !kind || kind === 'primary' ? 'hf-btn' : kind === 'secondary' || kind === 'outline' || kind === 'tertiary' ? 'hf-btn hf-btn-secondary' : `hf-btn hf-btn-${kind}`;
-  return `<a class="${buttonClass}" href="${escapeHtml(localized)}">${escapeHtml(text)}</a>`;
+function cssUrl(url: string): string {
+  return url.replace(/['"()<>\\\s]/g, (char) => `%${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
 }
 
-function actionsHtml(actions: unknown, ctx: RenderContext, className = 'hf-actions'): string {
+function bgStyle(url: string): string {
+  return url ? ` style="background-image:url('${cssUrl(url)}')"` : '';
+}
+
+function sectionWrap(surface: unknown, inner: string, attrs = ''): string {
+  const style = safeVariant(surface);
+  if (style === 'glass') return `<section class="site-section glass-section"${attrs}><div class="container">${inner}</div></section>`;
+  if (style === 'muted' || style === 'tight') return `<section class="site-section site-section--tight"${attrs} style="background:var(--surface-2)"><div class="container">${inner}</div></section>`;
+  return `<section class="site-section"${attrs}><div class="container">${inner}</div></section>`;
+}
+
+function sectionHead(props: Record<string, unknown>): string {
+  const eyebrow = str(props.eyebrow).trim();
+  const title = str(props.title).trim();
+  const subtitle = str(props.subtitle ?? props.lead).trim();
+  if (!eyebrow && !title && !subtitle) return '';
+  return `<div class="section-head">${eyebrow ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}</div>`;
+}
+
+function isOutlineVariant(variant: unknown): boolean {
+  const kind = safeVariant(variant);
+  return kind === 'secondary' || kind === 'outline' || kind === 'tertiary';
+}
+
+function linkHtml(label: unknown, href: unknown, ctx: RenderContext, variant?: string, size = '', inlineStyle = ''): string {
+  const text = str(label).trim();
+  const url = safeHref(str(href));
+  if (!text || !url) return '';
+  const cls = ['btn', size === 'sm' ? 'btn-sm' : '', isOutlineVariant(variant) ? 'btn-outline' : ''].filter(Boolean).join(' ');
+  const style = inlineStyle ? ` style="${inlineStyle}"` : '';
+  return `<a class="${cls}"${style} href="${escapeHtml(ctx.localize(url))}">${escapeHtml(text)}</a>`;
+}
+
+function actionsHtml(actions: unknown, ctx: RenderContext, className = 'cta-row', size = '', immersive = false): string {
   const items = arr(actions)
     .map((item) => {
-      const a = record(item);
-      const variant = str(a.variant) || str(a.style);
-      return linkHtml(a.label, a.href, ctx, variant);
+      const action = record(item);
+      const variant = str(action.variant) || str(action.style);
+      const outline = isOutlineVariant(variant);
+      const inlineStyle = immersive && outline ? 'color:#fff!important;border-color:rgba(255,255,255,.6)' : '';
+      return linkHtml(action.label, action.href, ctx, variant, size, inlineStyle);
     })
     .filter(Boolean);
-  return items.length ? `<div class="${escapeHtml(className)}">${items.join('')}</div>` : '';
+  return items.length ? `<div class="${className}">${items.join('')}</div>` : '';
+}
+
+function cardBulletsHtml(card: Record<string, unknown>): string {
+  const bullets = textList(card.bullets);
+  if (!bullets.length) return '';
+  return `<ul>${bullets.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`;
+}
+
+function cardLinksHtml(card: Record<string, unknown>, ctx: RenderContext): string {
+  const links = arr(card.links)
+    .map((item) => {
+      const link = record(item);
+      return linkHtml(link.label, link.href, ctx, str(link.variant) || 'outline', 'sm');
+    })
+    .filter(Boolean);
+  return links.length ? `<div class="cta-row">${links.join('')}</div>` : '';
+}
+
+function nextLinkHtml(card: Record<string, unknown>, ctx: RenderContext): string {
+  const href = safeHref(str(card.href));
+  if (!href) return '';
+  const cta = str(card.cta).trim() || 'Learn more';
+  return `<a class="next" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(cta)} →</a>`;
+}
+
+function galleryHtml(gallery: unknown, ctx: RenderContext, marginTop = 0): string {
+  const items = arr(gallery)
+    .map((item) => {
+      const p = record(item);
+      const image = safeImageUrl(str(p.image ?? p.src));
+      if (!image) return '';
+      return `<figure style="margin:0"><img src="${escapeHtml(image)}" alt="${escapeHtml(str(p.alt) || str(p.caption))}" loading="lazy" decoding="async">${p.caption ? `<figcaption class="muted">${escapeHtml(str(p.caption))}</figcaption>` : ''}</figure>`;
+    })
+    .filter(Boolean);
+  if (!items.length) return '';
+  return `<div class="gallery-strip"${marginTop ? ` style="margin-top:${marginTop}px"` : ''}>${items.join('')}</div>`;
 }
 
 function renderHero(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
-  const image = safeImageUrl(str(props.image));
   const title = str(props.title);
-  const body = `
-    <div class="hf-hero-inner">
-      <div>
-        ${props.eyebrow ? `<p class="hf-eyebrow">${escapeHtml(str(props.eyebrow))}</p>` : ''}
-        ${title ? `<h1>${escapeHtml(title)}</h1>` : ''}
-        ${props.subtitle ? `<p class="hf-lead">${escapeHtml(str(props.subtitle))}</p>` : ''}
-        ${actionsHtml(props.actions, ctx)}
-      </div>
-      ${image ? `<div><img src="${escapeHtml(image)}" alt="${escapeHtml(str(props.imageAlt) || title)}" loading="lazy" decoding="async"></div>` : ''}
-    </div>`;
-  return { html: `<section class="hf-hero${image ? '' : ' hf-hero-no-image'}"><div class="hf-container">${body}</div></section>` };
+  const eyebrow = str(props.eyebrow).trim();
+  const subtitle = str(props.subtitle).trim();
+  const actions = actionsHtml(props.actions, ctx, 'hero-actions');
+  return {
+    html: `<section class="hero-b2b"><div class="container">${eyebrow ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}<h1>${escapeHtml(title)}</h1>${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}</div></section>`
+  };
 }
 
 function renderRichText(props: Record<string, unknown>): RenderedBlock {
@@ -93,28 +151,33 @@ function renderRichText(props: Record<string, unknown>): RenderedBlock {
       if (typeof item === 'string' && item.trim()) paragraphs.push(`<p>${escapeHtml(item.trim())}</p>`);
     }
   }
-  const title = str(props.title);
+  const title = str(props.title).trim();
   return {
-    html: `<section class="hf-section hf-prose">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${paragraphs.join('')}</section>`
+    html: `<section class="site-section"><div class="container"><div class="policy-content">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${paragraphs.join('')}</div></div></section>`
   };
 }
 
 function renderFeatures(props: Record<string, unknown>): RenderedBlock {
-  const items = arr(props.items).map((item) => {
-    const p = record(item);
-    const image = safeImageUrl(str(p.image));
-    return `<article class="hf-card">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(str(p.title))}" loading="lazy" decoding="async">` : ''}<h3>${escapeHtml(str(p.title))}</h3>${p.text ? `<p>${escapeHtml(str(p.text))}</p>` : ''}</article>`;
-  });
+  const items = arr(props.items)
+    .map((item) => {
+      const p = record(item);
+      const image = safeImageUrl(str(p.image));
+      const title = str(p.title);
+      if (!title && !str(p.text)) return '';
+      return `<article class="info-card">${image ? `<img class="card-media" src="${escapeHtml(image)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async">` : ''}<h3>${escapeHtml(title)}</h3>${p.text ? `<p>${escapeHtml(str(p.text))}</p>` : ''}</article>`;
+    })
+    .filter(Boolean);
   if (items.length === 0) return { html: '' };
   const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
   return {
-    html: `<section class="hf-section">${str(props.title) ? `<h2>${escapeHtml(str(props.title))}</h2>` : ''}<div class="hf-grid" style="--hf-cols:${columns}">${items.join('')}</div></section>`
+    html: sectionWrap('standard', `${sectionHead(props)}<div class="grid" style="--cols:${columns}">${items.join('')}</div>`)
   };
 }
 
 function renderCta(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const actions = actionsHtml(props.actions, ctx, 'hero-actions');
   return {
-    html: `<section class="hf-section"><div class="hf-cta"><h2>${escapeHtml(str(props.title))}</h2>${props.text ? `<p>${escapeHtml(str(props.text))}</p>` : ''}${actionsHtml(props.actions, ctx)}</div></section>`
+    html: `<section class="site-section"><div class="container"><div class="media-band"><h2>${escapeHtml(str(props.title))}</h2>${props.text ? `<p>${escapeHtml(str(props.text))}</p>` : ''}${actions}</div></div></section>`
   };
 }
 
@@ -127,12 +190,13 @@ function renderFaq(props: Record<string, unknown>): RenderedBlock {
       const answer = str(p.answer).trim();
       if (!question || !answer) return '';
       faq.push({ question, answer });
-      return `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`;
+      return `<details class="info-card" style="margin-bottom:12px"><summary><strong>${escapeHtml(question)}</strong></summary><p>${escapeHtml(answer)}</p></details>`;
     })
     .filter(Boolean);
   if (items.length === 0) return { html: '', faq };
+  const surface = props.surface ?? props.sectionStyle ?? 'standard';
   return {
-    html: `<section class="hf-section hf-faq">${str(props.title) ? `<h2>${escapeHtml(str(props.title))}</h2>` : ''}${items.join('')}</section>`,
+    html: sectionWrap(surface, `${sectionHead(props)}${items.join('')}`, ' data-hf-block="faq"'),
     faq
   };
 }
@@ -141,26 +205,42 @@ function renderGallery(props: Record<string, unknown>, ctx: RenderContext): Rend
   const items = arr(props.items)
     .map((item) => {
       const p = record(item);
-      const image = safeImageUrl(str(p.image));
+      const image = safeImageUrl(str(p.image ?? p.src));
       if (!image) return '';
       const href = safeHref(str(p.href));
-      const localized = href ? ctx.localize(href) : '';
       const img = `<img src="${escapeHtml(image)}" alt="${escapeHtml(str(p.alt) || str(p.caption))}" loading="lazy" decoding="async">`;
-      const inner = localized ? `<a href="${escapeHtml(localized)}">${img}</a>` : img;
-      return `<figure>${inner}${p.caption ? `<figcaption>${escapeHtml(str(p.caption))}</figcaption>` : ''}</figure>`;
+      const inner = href ? `<a href="${escapeHtml(ctx.localize(href))}">${img}</a>` : img;
+      return `<figure style="margin:0">${inner}${p.caption ? `<figcaption class="muted">${escapeHtml(str(p.caption))}</figcaption>` : ''}</figure>`;
     })
     .filter(Boolean);
   if (items.length === 0) return { html: '' };
-  const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
   return {
-    html: `<section class="hf-section">${str(props.title) ? `<h2>${escapeHtml(str(props.title))}</h2>` : ''}<div class="hf-gallery" style="--hf-cols:${columns}">${items.join('')}</div></section>`
+    html: sectionWrap('standard', `${sectionHead(props)}<div class="gallery-strip">${items.join('')}</div>`)
   };
 }
 
-function renderImageText(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+function renderMediaText(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
   const image = safeImageUrl(str(props.image));
+  const title = str(props.title).trim();
+  const eyebrow = str(props.eyebrow).trim();
+  const mediaPosition = str(props.mediaPosition || props.imagePosition).trim().toLowerCase();
+  const sectionStyle = props.sectionStyle ?? props.surface ?? 'standard';
+  const headOutside = props.headOutside === true || props.headOutside === 'yes' || props.headOutside === 'true';
+  const head = `${eyebrow ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}`;
+  const paragraphs = textList(props.paragraphs ?? props.text)
+    .map((item) => `<p style="color:var(--text-2)">${escapeHtml(item)}</p>`)
+    .join('');
+  const bullets = textList(props.bullets);
+  const bulletsHtml = bullets.length ? `<ul class="feature-list">${bullets.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : '';
+  const note = str(props.note).trim();
+  const footnote = str(props.footnote).trim();
+  const actions = actionsHtml(props.actions, ctx, 'cta-row');
+  const body = `${headOutside ? '' : head}${paragraphs}${bulletsHtml}${note ? `<p>${escapeHtml(note)}</p>` : ''}${footnote ? `<p class="muted">${escapeHtml(footnote)}</p>` : ''}${actions}`;
+  if (!body && !image) return { html: '' };
+  const media = image ? `<div class="split-media"><img src="${escapeHtml(image)}" alt="${escapeHtml(str(props.imageAlt) || str(props.alt) || title)}" loading="lazy" decoding="async"></div>` : '';
+  const text = `<div>${body}</div>`;
   return {
-    html: `<section class="hf-section"><div class="hf-media-text${props.imagePosition === 'right' ? ' hf-reverse' : ''}">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(str(props.imageAlt) || str(props.title))}" loading="lazy" decoding="async">` : ''}<div class="hf-media-text-body">${str(props.title) ? `<h2>${escapeHtml(str(props.title))}</h2>` : ''}${str(props.text) ? `<p class="hf-prose">${escapeHtml(str(props.text))}</p>` : ''}${actionsHtml(props.actions, ctx)}</div></div></section>`
+    html: sectionWrap(sectionStyle, `${headOutside && head ? head : ''}<div class="split${mediaPosition === 'right' ? ' reverse' : ''}">${media}${text}</div>`, ' data-hf-block="media-text"')
   };
 }
 
@@ -170,24 +250,24 @@ function renderCards(props: Record<string, unknown>, ctx: RenderContext): Render
       const p = record(item);
       const image = safeImageUrl(str(p.image));
       const href = safeHref(str(p.href));
-      const localized = href ? ctx.localize(href) : '';
-      const title = escapeHtml(str(p.title));
-      const heading = localized ? `<a href="${escapeHtml(localized)}">${title}</a>` : title;
-      return `<article class="hf-card">${image ? `<img src="${escapeHtml(image)}" alt="${title}" loading="lazy" decoding="async">` : ''}<h3>${heading}</h3>${p.text ? `<p>${escapeHtml(str(p.text))}</p>` : ''}</article>`;
+      const title = str(p.title);
+      const heading = title ? escapeHtml(title) : '';
+      const links = href ? `<a class="btn btn-sm btn-outline" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(str(p.cta) || title || 'View')}</a>` : '';
+      if (!title && !str(p.text) && !image) return '';
+      return `<article class="card">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async">` : ''}<h3>${heading}</h3>${p.text ? `<p>${escapeHtml(str(p.text))}</p>` : ''}${links}</article>`;
     })
     .filter(Boolean);
   if (items.length === 0) return { html: '' };
   const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
   return {
-    html: `<section class="hf-section">${str(props.title) ? `<h2>${escapeHtml(str(props.title))}</h2>` : ''}<div class="hf-grid" style="--hf-cols:${columns}">${items.join('')}</div></section>`
+    html: sectionWrap('standard', `${sectionHead(props)}<div class="grid" style="--cols:${columns}">${items.join('')}</div>`)
   };
 }
 
-function renderFormBlock(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+function renderFormBlock(props: Record<string, unknown>): RenderedBlock {
   const formKey = str(props.formKey).trim();
-  const capability = str(props.capability).trim() === 'auth' ? 'auth' : 'forms';
   if (!formKey || !/^[a-zA-Z0-9_-]{1,64}$/.test(formKey)) return { html: '' };
-  const action = capability === 'auth' ? `/api/hff/auth/${formKey}` : `/api/hff/forms/${formKey}`;
+  const action = `/api/hff/forms/${formKey}`;
   const fields = arr(props.fields)
     .map((item) => {
       const field = record(item);
@@ -222,10 +302,8 @@ function renderFormBlock(props: Record<string, unknown>, ctx: RenderContext): Re
   const hidden = Object.entries(record(props.hiddenFields))
     .map(([key, value]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(str(value))}">`)
     .join('');
-  const title = str(props.title);
-  const text = str(props.text);
   return {
-    html: `<section class="hf-section hf-form-section">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p class="hf-lead">${escapeHtml(text)}</p>` : ''}<form class="hf-form" method="post" action="${escapeHtml(action)}">${hidden}${fields.join('')}<button class="hf-btn" type="submit">${escapeHtml(str(props.submitLabel) || 'Submit')}</button></form></section>`
+    html: `<section class="site-section"><div class="container">${sectionHead(props)}${props.text ? `<p class="muted">${escapeHtml(str(props.text))}</p>` : ''}<form class="hf-form form-grid" method="post" action="${escapeHtml(action)}">${hidden}${fields.join('')}<button class="btn" type="submit">${escapeHtml(str(props.submitLabel) || 'Submit')}</button></form></div></section>`
   };
 }
 
@@ -240,98 +318,102 @@ function renderMediaHero(props: Record<string, unknown>, ctx: RenderContext): Re
   const stats = textList(props.stats);
   const compact = props.compact === true || props.compact === 'yes' || props.compact === 'true';
   const fadeBottom = props.fadeBottom === true || props.fadeBottom === 'yes' || props.fadeBottom === 'true';
-  const media = video
-    ? `<video class="hf-media-hero-video" muted loop playsinline preload="metadata"${image ? ` poster="${escapeHtml(image)}"` : ''}><source src="${escapeHtml(video)}" type="video/mp4"></video>`
-    : image
-      ? `<img class="hf-media-hero-image" src="${escapeHtml(image)}" alt="${escapeHtml(str(props.imageAlt) || title)}" loading="eager" fetchpriority="high" decoding="async">`
-      : '';
-  const classes = [
-    'hf-media-hero',
-    variant ? `hf-media-hero--${variant}` : '',
-    compact ? 'hf-compact' : '',
-    fadeBottom ? 'hf-fade-bottom' : '',
-    media ? '' : 'hf-hero-no-image'
-  ].filter(Boolean).join(' ');
-  const actions = actionsHtml(props.actions, ctx);
-  const statsHtml = stats.length ? `<ul class="hf-hero-stats">${stats.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : '';
+  const actions = actionsHtml(props.actions, ctx, 'hero-actions');
+  const kickerHtml = kicker ? `<span class="hero-kicker">${escapeHtml(kicker)}</span>` : '';
+  const statsHtml = stats.length ? `<div class="hero-stats">${stats.map((item) => `<span>${escapeHtml(item)}</span>`).join('')}</div>` : '';
+  const videoHtml = video
+    ? `<video class="hero-video" autoplay muted loop playsinline preload="metadata"${image ? ` poster="${escapeAttr(image)}"` : ''}><source src="${escapeHtml(video)}" type="video/mp4"></video>`
+    : '';
+  if (variant === 'immersive' || fadeBottom) {
+    const background = image
+      ? `<div class="hero-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>`
+      : '<div class="hero-bg"></div>';
+    const decoration = '<div class="hero-3d" aria-hidden="true"><div class="hero-3d-grid"></div><div class="hero-3d-orb hero-3d-orb--a"></div><div class="hero-3d-orb hero-3d-orb--b"></div><div class="hero-3d-ring"></div></div>';
+    return {
+      html: `<section class="hero-immersive" data-hf-block="media-hero">${videoHtml}${background}<div class="hero-overlay"></div>${decoration}<div class="container">${eyebrow && !kicker ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}</div></section>`
+    };
+  }
   return {
-    html: `<section class="${classes}"><div class="hf-container"><div class="hf-media-hero-inner"><div class="hf-media-hero-copy">${eyebrow ? `<p class="hf-eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${kicker ? `<p class="hf-kicker">${escapeHtml(kicker)}</p>` : ''}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="hf-lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}</div>${media ? `<div class="hf-media-hero-media">${media}</div>` : ''}</div></div></section>`
+    html: `<section class="media-hero${compact ? ' compact' : ''}" data-hf-block="media-hero">${videoHtml}${image ? `<div class="media-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>` : '<div class="media-bg"></div>'}<div class="media-overlay"></div><div class="container">${eyebrow ? `<p class="eyebrow" style="margin-top:16px">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}</div></section>`
   };
 }
 
 function renderImageCards(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
-  const variant = safeVariant(props.variant);
-  const sectionStyle = safeVariant(props.sectionStyle);
+  const variant = safeVariant(props.variant) || 'image';
+  const sectionStyle = props.sectionStyle ?? props.surface ?? 'standard';
   const source = arr(props.items).length ? arr(props.items) : arr(props.cards);
   const cards = source
     .map((item) => {
       const p = record(item);
+      const cardVariant = variant;
       const image = safeImageUrl(str(p.image));
-      const href = safeHref(str(p.href));
-      const titleText = escapeHtml(str(p.title));
-      const heading = href ? `<a href="${escapeHtml(ctx.localize(href))}">${titleText}</a>` : titleText;
-      const title = str(p.title).trim();
-      const links = actionsHtml(p.links ?? p.actions, ctx, 'hf-actions hf-card-actions');
-      if (!title && !str(p.text) && !image) return '';
-      return `<article class="hf-card${variant ? ` hf-card--${variant}` : ''}">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(str(p.imageAlt) || title)}" loading="lazy" decoding="async">` : ''}${p.eyebrow ? `<p class="hf-card-eyebrow">${escapeHtml(str(p.eyebrow))}</p>` : ''}<h3>${heading}</h3>${p.subtitle ? `<p class="hf-card-subtitle">${escapeHtml(str(p.subtitle))}</p>` : ''}${p.text ? `<p>${escapeHtml(str(p.text))}</p>` : ''}${links}</article>`;
+      const cardTitle = str(p.title).trim();
+      const cardEyebrow = str(p.eyebrow).trim();
+      const cardSubtitle = str(p.subtitle).trim();
+      const text = str(p.text).trim();
+      const note = str(p.note).trim();
+      const bullets = cardBulletsHtml(p);
+      const links = cardLinksHtml(p, ctx);
+      const next = nextLinkHtml(p, ctx);
+      if (!cardTitle && !text && !image) return '';
+      const media = image
+        ? `<img class="card-media" src="${escapeHtml(image)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+        : '';
+      const eyebrowHtml = cardEyebrow ? `<p class="eyebrow">${escapeHtml(cardEyebrow)}</p>` : '';
+      const titleHtml = cardTitle ? `<h3>${escapeHtml(cardTitle)}</h3>` : '';
+      const subtitleHtml = cardSubtitle ? `<strong>${escapeHtml(cardSubtitle)}</strong>` : '';
+      const textHtml = text ? `<p>${escapeHtml(text)}</p>` : '';
+      const noteHtml = note ? `<div class="price-note">${escapeHtml(note)}</div>` : '';
+      if (cardVariant === 'coop') {
+        return `<article class="coop-card glass-card" data-hf-card="coop">${media}${cardEyebrow ? `<span class="role">${escapeHtml(cardEyebrow)}</span>` : ''}${titleHtml}${subtitleHtml}${textHtml}${noteHtml}${bullets}${links}${next}</article>`;
+      }
+      if (cardVariant === 'resource') {
+        return `<article class="resource-card glass-card" data-hf-card="resource">${media}${str(p.badge) ? `<span class="badge">${escapeHtml(str(p.badge))}</span>` : ''}${eyebrowHtml}${titleHtml}${textHtml}${links}${!links && safeHref(str(p.href)) ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View resources')}</a>` : ''}</article>`;
+      }
+      if (cardVariant === 'info') {
+        return `<article class="info-card" data-hf-card="info">${media}${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${bullets}${noteHtml}${links}${!links && safeHref(str(p.href)) ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View')}</a>` : ''}</article>`;
+      }
+      if (cardVariant === 'glass') {
+        return `<article class="solution-card glass-card" data-hf-card="glass">${media}${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${noteHtml}${bullets}${links}${next}</article>`;
+      }
+      return `<article class="image-card" data-hf-card="image">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<div class="image-card-body">${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${bullets}${noteHtml}${links}${!links ? next : ''}</div></article>`;
     })
     .filter(Boolean);
   if (cards.length === 0) return { html: '' };
-  const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 6);
-  const header = `${props.eyebrow ? `<p class="hf-eyebrow">${escapeHtml(str(props.eyebrow))}</p>` : ''}${str(props.title) ? `<h2>${escapeHtml(str(props.title))}</h2>` : ''}${str(props.subtitle) ? `<p class="hf-lead">${escapeHtml(str(props.subtitle))}</p>` : ''}`;
-  const sectionClasses = ['hf-section', 'hf-image-cards', sectionStyle ? `hf-section--${sectionStyle}` : ''].filter(Boolean).join(' ');
+  const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
+  const gridClass = columns === 4 ? 'grid grid-4' : columns === 3 ? 'grid grid-3' : 'grid';
+  const gallery = galleryHtml(props.gallery, ctx, 24);
+  const buttons = actionsHtml(props.actions, ctx, 'cta-row', '');
   return {
-    html: `<section class="${sectionClasses}">${header}<div class="hf-grid" style="--hf-cols:${columns}">${cards.join('')}</div>${actionsHtml(props.actions, ctx)}</section>`
+    html: sectionWrap(sectionStyle, `${sectionHead(props)}<div class="${gridClass}" style="--cols:${columns}">${cards.join('')}</div>${gallery}${buttons}`, ' data-hf-block="image-cards"')
   };
 }
 
 function renderChips(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
-  const variant = safeVariant(props.variant);
-  const surface = safeVariant(props.surface);
-  const chips = arr(props.items)
+  const variant = safeVariant(props.variant) || 'capability';
+  const surface = props.surface ?? props.sectionStyle ?? 'standard';
+  const items = arr(props.items)
     .map((item) => {
       const p = record(item);
-      const label = str(p.label || item).trim();
+      const label = str(p.label ?? p.title ?? p.text ?? (typeof item === 'string' ? item : '')).trim();
       if (!label) return '';
       const href = safeHref(str(p.href));
-      const inner = href ? `<a href="${escapeHtml(ctx.localize(href))}">${escapeHtml(label)}</a>` : escapeHtml(label);
-      return `<li class="hf-chip${variant ? ` hf-chip--${variant}` : ''}">${inner}</li>`;
+      if (variant === 'brand') {
+        return href
+          ? `<a class="brand-chip" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(label)}</a>`
+          : `<span class="brand-chip">${escapeHtml(label)}</span>`;
+      }
+      return `<div>${href ? `<a href="${escapeHtml(ctx.localize(href))}">${escapeHtml(label)}</a>` : escapeHtml(label)}</div>`;
     })
     .filter(Boolean);
-  const gallery = arr(props.gallery)
-    .map((item) => {
-      const p = record(item);
-      const image = safeImageUrl(str(p.image));
-      if (!image) return '';
-      return `<figure><img src="${escapeHtml(image)}" alt="${escapeHtml(str(p.alt) || str(p.caption))}" loading="lazy" decoding="async">${p.caption ? `<figcaption>${escapeHtml(str(p.caption))}</figcaption>` : ''}</figure>`;
-    })
-    .filter(Boolean);
-  if (chips.length === 0 && gallery.length === 0) return { html: '' };
-  const header = `${props.eyebrow ? `<p class="hf-eyebrow">${escapeHtml(str(props.eyebrow))}</p>` : ''}${str(props.title) ? `<h2>${escapeHtml(str(props.title))}</h2>` : ''}${str(props.subtitle) ? `<p class="hf-lead">${escapeHtml(str(props.subtitle))}</p>` : ''}`;
-  const sectionClasses = ['hf-section', 'hf-chips', variant ? `hf-chips--${variant}` : '', surface ? `hf-section--${surface}` : ''].filter(Boolean).join(' ');
+  if (items.length === 0) return { html: '' };
+  const listHtml = variant === 'brand'
+    ? `<div class="brand-wall">${items.join('')}</div>`
+    : `<div class="capability-strip">${items.join('')}</div>`;
+  const gallery = galleryHtml(props.gallery, ctx, 28);
+  const buttons = actionsHtml(props.actions, ctx, 'cta-row', '');
   return {
-    html: `<section class="${sectionClasses}">${header}${chips.length ? `<ul class="hf-chip-list">${chips.join('')}</ul>` : ''}${gallery.length ? `<div class="hf-gallery">${gallery.join('')}</div>` : ''}${actionsHtml(props.actions, ctx)}</section>`
-  };
-}
-
-function renderMediaText(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
-  const image = safeImageUrl(str(props.image));
-  const paragraphs = textList(props.paragraphs ?? props.text).map((item) => `<p>${escapeHtml(item)}</p>`).join('');
-  const bullets = textList(props.bullets);
-  const bulletsHtml = bullets.length ? `<ul class="hf-bullets">${bullets.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : '';
-  const note = str(props.note).trim();
-  const footnote = str(props.footnote).trim();
-  const mediaPosition = str(props.mediaPosition || props.imagePosition).trim().toLowerCase();
-  const sectionStyle = safeVariant(props.sectionStyle);
-  const headOutside = props.headOutside === true || props.headOutside === 'yes' || props.headOutside === 'true';
-  const eyebrow = str(props.eyebrow).trim();
-  const title = str(props.title).trim();
-  const header = `${eyebrow ? `<p class="hf-eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}`;
-  const body = `${headOutside ? '' : header}${paragraphs}${bulletsHtml}${note ? `<p class="hf-note">${escapeHtml(note)}</p>` : ''}${footnote ? `<p class="hf-footnote">${escapeHtml(footnote)}</p>` : ''}${actionsHtml(props.actions, ctx)}`;
-  if (!body && !image) return { html: '' };
-  const sectionClasses = ['hf-section', 'hf-media-text-section', sectionStyle ? `hf-section--${sectionStyle}` : ''].filter(Boolean).join(' ');
-  return {
-    html: `<section class="${sectionClasses}">${headOutside && header ? `<div class="hf-section-header">${header}</div>` : ''}<div class="hf-media-text${mediaPosition === 'right' ? ' hf-reverse' : ''}">${image ? `<figure><img src="${escapeHtml(image)}" alt="${escapeHtml(str(props.imageAlt) || str(props.alt) || title)}" loading="lazy" decoding="async"></figure>` : ''}<div class="hf-media-text-body">${body}</div></div></section>`
+    html: sectionWrap(surface, `${sectionHead(props)}${listHtml}${gallery}${buttons}`, ' data-hf-block="chips"')
   };
 }
 
@@ -340,10 +422,16 @@ function renderCtaBand(props: Record<string, unknown>, ctx: RenderContext): Rend
   const image = safeImageUrl(str(props.image));
   const title = str(props.title).trim();
   const text = str(props.text).trim();
-  const actions = actionsHtml(props.actions, ctx);
-  const bg = image ? `<img class="hf-cta-band-bg" src="${escapeHtml(image)}" alt="" aria-hidden="true" loading="lazy" decoding="async">` : '';
+  if (variant === 'immersive-bottom') {
+    const actions = actionsHtml(props.actions, ctx, 'hero-actions', '', true);
+    const bg = `<div class="bottom-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>`;
+    return {
+      html: `<section class="immersive-bottom" data-hf-block="cta-band">${bg}<div class="bottom-overlay"></div><div class="container"><div class="glass-card">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div></div></section>`
+    };
+  }
+  const actions = actionsHtml(props.actions, ctx, 'hero-actions');
   return {
-    html: `<section class="hf-section hf-cta-band-section"><div class="hf-cta-band${variant ? ` hf-cta-band--${variant}` : ''}">${bg}<div class="hf-cta-band-inner">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div></div></section>`
+    html: `<section class="site-section" data-hf-block="cta-band"><div class="container"><div class="media-band">${image ? `<div class="band-bg"${bgStyle(image)}></div>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div></div></section>`
   };
 }
 
@@ -383,6 +471,7 @@ export function renderBlocks(
           result = renderChips(props, ctx);
           break;
         case 'media_text':
+        case 'image_text':
           result = renderMediaText(props, ctx);
           break;
         case 'cta_band':
@@ -403,14 +492,11 @@ export function renderBlocks(
         case 'gallery':
           result = renderGallery(props, ctx);
           break;
-        case 'image_text':
-          result = renderImageText(props, ctx);
-          break;
         case 'cards':
           result = renderCards(props, ctx);
           break;
         case 'form':
-          result = renderFormBlock(props, ctx);
+          result = renderFormBlock(props);
           break;
         default:
           result = { html: `<div class="hf-block-unknown" role="note">Unsupported block: ${escapeHtml(block.type)}</div><!-- unsupported block: ${escapeHtml(block.type)} -->` };
@@ -433,14 +519,14 @@ export function extractTextFromBlocks(blocks: Block[]): string[] {
     const block = stack.shift();
     if (!block || typeof block !== 'object') continue;
     const props = block.props ?? {};
-    for (const key of ['title', 'eyebrow', 'subtitle', 'text', 'body', 'description', 'lead', 'question', 'answer', 'caption', 'label']) {
+    for (const key of ['title', 'eyebrow', 'subtitle', 'lead', 'kicker', 'text', 'body', 'description', 'question', 'answer', 'caption', 'label']) {
       collectString(props[key]);
     }
     if (Array.isArray(props.items)) {
       for (const item of props.items) {
         if (item && typeof item === 'object') {
           const p = item as Record<string, unknown>;
-          for (const key of ['title', 'text', 'question', 'answer', 'caption', 'description']) collectString(p[key]);
+          for (const key of ['title', 'subtitle', 'eyebrow', 'text', 'question', 'answer', 'caption', 'description']) collectString(p[key]);
         }
       }
     }

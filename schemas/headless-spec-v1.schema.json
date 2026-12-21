@@ -74,7 +74,7 @@
           "type": "object",
           "properties": {
             "tokens": { "type": "object", "additionalProperties": { "type": ["string", "number"] } },
-            "css": { "type": "string", "maxLength": 20000 }
+            "css": { "type": "string", "maxLength": 120000 }
           }
         },
         "header": { "$ref": "#/$defs/siteHeader" },
