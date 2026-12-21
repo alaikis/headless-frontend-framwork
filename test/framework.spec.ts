@@ -718,14 +718,21 @@ describe('headless frontend framework', () => {
     expect(zhHtml).toContain('"lang":"zh"');
     expect(zhHtml).toContain(`/laker-translation.iife.js?v=${CURRENT_VERSION}`);
     expect(zhHtml).toContain(`/hf-translation.js?v=${CURRENT_VERSION}`);
+    expect(zhHtml).toContain('rel="preconnect" href="https://api.hottol.com"');
+    expect(enHtml).not.toContain('https://api.hottol.com');
 
     const sdk = await app.request('/laker-translation.iife.js', {}, env);
     expect(sdk.status).toBe(200);
     expect(sdk.headers.get('content-type')).toContain('javascript');
+    expect(sdk.headers.get('cache-control')).toContain('immutable');
     expect(await sdk.text()).toContain('LakerTranslation');
     const client = await app.request('/hf-translation.js', {}, env);
     expect(client.status).toBe(200);
-    expect(await client.text()).toContain('window.__E2C_I18N__');
+    const clientJs = await client.text();
+    expect(clientJs).toContain('window.__E2C_I18N__');
+    expect(clientJs).toContain('translateBatchUncached');
+    expect(clientJs).toContain('requestIdleCallback');
+    expect(clientJs).toContain('isNearViewport');
   });
 
   it('renders prose, content forms, data tables, cookie settings and content sections', async () => {
