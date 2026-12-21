@@ -719,7 +719,10 @@ describe('headless frontend framework', () => {
     expect(zhHtml).toContain(`/laker-translation.iife.js?v=${CURRENT_VERSION}`);
     expect(zhHtml).toContain(`/hf-translation.js?v=${CURRENT_VERSION}`);
     expect(zhHtml).toContain('rel="preconnect" href="https://api.hottol.com"');
+    expect(zhHtml).toContain('body class="hf-translating"');
+    expect(zhHtml).toContain('rel="preload" as="script"');
     expect(enHtml).not.toContain('https://api.hottol.com');
+    expect(enHtml).not.toContain('body class="hf-translating"');
 
     const sdk = await app.request('/laker-translation.iife.js', {}, env);
     expect(sdk.status).toBe(200);
@@ -773,6 +776,27 @@ describe('headless frontend framework', () => {
     expect(html).toContain('Compare cooperation models');
     expect(html).toContain('Core customers');
     expect(html).not.toContain('Unsupported block:');
+  });
+
+  it('serves the optimized E2C logo/favicon and injects loading feedback and speculation rules', async () => {
+    const app = createApp({ fetchImpl: makeFetch().fetchImpl });
+    for (const path of ['/e2c-logo.svg', '/favicon.svg', '/favicon.ico']) {
+      const res = await app.request(path, {}, env);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain('image/svg+xml');
+      expect(res.headers.get('cache-control')).toContain('immutable');
+      const body = await res.text();
+      expect(body).toContain('<svg');
+      expect(body).toContain('E2C Energy');
+    }
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('rel="icon"');
+    expect(html).toContain('/e2c-logo.svg?v=');
+    expect(html).toContain('class="site-brand-mark"');
+    expect(html).toContain('site-brand-mark--footer');
+    expect(html).toContain('class="hf-route-progress"');
+    expect(html).toContain('type="speculationrules"');
+    expect(html).toContain('"eagerness":"moderate"');
   });
 
   it('keeps version files consistent with the 1.00.000 scheme', () => {

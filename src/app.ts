@@ -16,6 +16,7 @@ import { extractTextFromBlocks, normalizeBlocks } from './render-blocks';
 import { TRANSLATION_CLIENT_JS } from './translation-client';
 import { LAKER_TRANSLATION_IIFE } from './laker-iife';
 import { isPageTranslationEnabled, translateHtmlPage, translationTargetLang, type TranslationEnv } from './translation';
+import { E2C_LOGO_SVG } from './logo';
 import type { ContentResponse, Env, RouteEntry, SearchResponse, SitePayload, SiteResponse } from './types';
 import { FRAMEWORK_NAME, FRAMEWORK_VERSION, SPEC_VERSION } from './version';
 
@@ -108,6 +109,33 @@ const CLIENT_SCRIPT = `(function(){
     var openHeader = document.querySelector(".site-header.nav-open");
     if (openHeader && !target.closest(".site-header")) setNavOpen(openHeader, false);
   });
+  var routeTimer = null;
+  function showRouteLoading(){
+    if (routeTimer) return;
+    routeTimer = setTimeout(function(){ routeTimer = null; if (document.body) document.body.classList.add("hf-navigating"); }, 120);
+  }
+  function hideRouteLoading(){
+    if (routeTimer) { clearTimeout(routeTimer); routeTimer = null; }
+    if (document.body) document.body.classList.remove("hf-navigating");
+  }
+  document.addEventListener("click", function(event){
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    var link = target.closest("a[href]");
+    if (!link) return;
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.target && link.target !== "_self") return;
+    if (link.hasAttribute("download")) return;
+    var href = link.getAttribute("href") || "";
+    if (!href || href.charAt(0) === "#" || /^(javascript:|mailto:|tel:)/i.test(href)) return;
+    var url;
+    try { url = new URL(link.href, location.href); } catch (e) { return; }
+    if (url.origin !== location.origin) return;
+    if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+    showRouteLoading();
+  }, true);
+  window.addEventListener("pageshow", hideRouteLoading);
+  window.addEventListener("beforeunload", function(){ if (routeTimer) { clearTimeout(routeTimer); routeTimer = null; } });
   function notice(form, text, isError){
     var el = form.querySelector("[data-hff-status]");
     if (!el) {
@@ -418,6 +446,18 @@ export function createApp(options: AppOptions = {}) {
   app.get('/hf-translation.js', (c) => {
     return text(c, TRANSLATION_CLIENT_JS, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
   });
+
+  const serveLogo = () => new Response(E2C_LOGO_SVG, {
+    status: 200,
+    headers: {
+      'content-type': 'image/svg+xml; charset=utf-8',
+      'cache-control': 'public, max-age=31536000, immutable',
+      'x-headless-framework': FRAMEWORK_VERSION
+    }
+  });
+  app.get('/e2c-logo.svg', serveLogo);
+  app.get('/favicon.svg', serveLogo);
+  app.get('/favicon.ico', serveLogo);
 
   app.get('/robots.txt', (c) => {
     try {

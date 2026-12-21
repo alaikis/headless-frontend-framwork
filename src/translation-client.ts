@@ -82,6 +82,7 @@ export const TRANSLATION_CLIENT_JS = `(function () {
       walk(document.body);
       translateTitle();
       translateAttributes(document);
+      try { if (document.body) document.body.classList.remove("hf-translating"); } catch (e) {}
     }, 40);
   }
 
@@ -276,6 +277,14 @@ export const TRANSLATION_CLIENT_JS = `(function () {
     walk(document.body);
     translateTitle();
     translateAttributes(document);
+    try {
+      if (!priorityQueue.length && !deferredQueue.length && document.body) {
+        document.body.classList.remove("hf-translating");
+      }
+      setTimeout(function () {
+        try { if (document.body) document.body.classList.remove("hf-translating"); } catch (e) {}
+      }, 2500);
+    } catch (e) {}
     try {
       var observer = new MutationObserver(function (mutations) {
         for (var i = 0; i < mutations.length; i++) {
