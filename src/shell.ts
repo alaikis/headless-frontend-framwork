@@ -235,7 +235,10 @@ function resourceHints(
   if (showTranslation) {
     hints.push('<link rel="preconnect" href="https://api.hottol.com" crossorigin>');
     hints.push('<link rel="dns-prefetch" href="https://api.hottol.com">');
+    hints.push(`<link rel="preload" as="script" href="/laker-translation.iife.js?v=${escapeAttr(FRAMEWORK_VERSION)}">`);
+    hints.push(`<link rel="preload" as="script" href="/hf-translation.js?v=${escapeAttr(FRAMEWORK_VERSION)}">`);
   }
+  hints.push(`<link rel="preload" as="script" href="/hf-client.js?v=${escapeAttr(FRAMEWORK_VERSION)}">`);
   return hints.join('\n    ');
 }
 

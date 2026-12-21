@@ -226,4 +226,5 @@ export interface Env {
   TRANSLATION_TIMEOUT_MS?: string;
   TRANSLATION_SSR_ENABLED?: string;
   AI?: { run?: (model: string, input: unknown) => Promise<unknown> };
+  HEADLESS_API?: { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> };
 }
