@@ -4,13 +4,13 @@
 
 ## 特性
 
-- **纯加载壳**：品牌、路由、导航、页面内容、主题 tokens、SEO 元数据全部来自后端 API；框架代码不写死任何站点页面。
-- **标准加载规范 v1**：`/api/headless/v1/{site,routes,content,search}` + 统一 JSON envelope + 标准 blocks。
+- **纯加载壳**：品牌、路由、导航、Header/Footer globals、页面内容、主题 tokens、SEO 元数据全部来自后端 API；框架代码不写死任何站点页面。
+- **标准加载规范 v1**：`/api/headless/v1/{site,routes,content,search}` + 统一 JSON envelope + 标准 blocks（含 `media_hero`/`image_cards`/`chips`/`media_text`/`cta_band`）+ 受控 `/hf-client.js` 交互模块。
 - **SEO**：SSR 完整 HTML、canonical、hreflang、robots、Open Graph、Twitter、JSON-LD（Organization/WebSite/WebPage/Article/FAQ/MobileApplication）。
 - **GEO**：`/llms.txt`、`/llms-full.txt`、结构化数据、语义化 HTML。
 - **ASO**：Smart App Banner、Apple/Google 深度链接 meta、`/app.webmanifest`、`/.well-known/apple-app-site-association`、`/.well-known/assetlinks.json`。
 - **运维能力**：多语言路径（`/{locale}/...`）、`Accept-Language` / cookie 协商、内存缓存与旧缓存降级、404/502 错误页、`/health`。
-- **安全**：全字段 HTML 转义、URL 协议白名单、JSON-LD 转义、不执行后端 JS。
+- **安全**：全字段 HTML 转义、URL 协议白名单、JSON-LD 转义、不执行后端 JS（`custom_js` 被忽略）。
 
 ## 快速开始
 
@@ -48,6 +48,7 @@ pnpm build:worker      # 生成 dist/ 可部署 Worker 包
 | `GET /.well-known/apple-app-site-association` | iOS Universal Links（若后端提供） |
 | `GET /.well-known/assetlinks.json` | Android App Links（若后端提供） |
 | `GET /search?q=` | 可选后端搜索的 SSR 页面（noindex） |
+| `GET /hf-client.js` | 受控客户端交互脚本（移动菜单、语言/表单反馈等，无任意脚本执行） |
 | `GET /*` | 其他路径：locale 协商 → 查 `/content` → 标准 blocks 渲染 |
 
 ## 仓库结构
@@ -58,9 +59,9 @@ src/
   client.ts          Headless API 客户端（envelope、超时、内存缓存、旧缓存降级）
   config.ts          环境变量解析与校验
   i18n.ts            locale 协商、路径本地化、cookie
-  render-blocks.ts   标准区块渲染（hero/rich_text/features/cta/faq/gallery/image_text/cards）
+  render-blocks.ts   标准区块渲染（hero/media_hero/rich_text/features/cta/cta_band/faq/gallery/media_text/image_cards/cards/chips/form）
   seo.ts             SEO/GEO/ASO：head、JSON-LD、sitemap、robots、llms、manifest
-  shell.ts           SSR 文档壳（head/header/main/footer/app banner）
+  shell.ts           SSR 文档壳（head/header globals/main/footer globals/app banner/受控脚本）
   theme.ts           tokens → CSS variables + 基础组件样式
   security.ts        转义、URL 白名单、JSON/XML 序列化
   version.ts         版本常量（由 bump 脚本维护）

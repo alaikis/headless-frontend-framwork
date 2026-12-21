@@ -25,15 +25,44 @@ export interface NavigationItem {
   children?: NavigationItem[];
 }
 
+export interface HeaderLink {
+  label: string;
+  href: string;
+  variant?: string;
+}
+
+export interface HeaderNavItem {
+  label: string;
+  href: string;
+  children?: HeaderLink[];
+}
+
+export interface SiteHeader {
+  logo?: string;
+  logoHref?: string;
+  utilityLinks?: HeaderLink[];
+  navigation?: HeaderNavItem[];
+  cta?: HeaderLink;
+  secondaryCta?: HeaderLink;
+  showLanguage?: boolean;
+  menuStyle?: string;
+}
+
 export interface FooterColumn {
-  title: string;
-  links: { label: string; href: string }[];
+  title?: string;
+  heading?: string;
+  links: HeaderLink[];
 }
 
 export interface FooterConfig {
+  brand?: string;
+  description?: string;
   columns?: FooterColumn[];
+  links?: HeaderLink[];
   copyright?: string;
   note?: string;
+  ctaPrimary?: HeaderLink;
+  ctaSecondary?: HeaderLink;
 }
 
 export interface AsoConfig {
@@ -72,6 +101,7 @@ export interface SitePayload {
   locales?: LocaleInfo[];
   seo?: SeoConfig;
   theme?: ThemeConfig;
+  header?: SiteHeader;
   navigation?: NavigationItem[];
   footer?: FooterConfig;
   aso?: AsoConfig;
