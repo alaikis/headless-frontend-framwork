@@ -25,6 +25,44 @@ export interface AppOptions {
 
 const CACHE_DOCUMENT = 'public, max-age=0, s-maxage=300, stale-while-revalidate=600';
 const CACHE_DATA = 'public, max-age=0, s-maxage=120, stale-while-revalidate=600';
+const CACHE_EDGE_TTL = 300;
+
+function defaultPageCache(): Cache | null {
+  try {
+    const storage = (globalThis as unknown as { caches?: { default?: Cache } }).caches;
+    return storage?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function pageCacheKey(c: Context): Request | null {
+  if (c.req.method !== 'GET') return null;
+  let requestUrl: URL;
+  try {
+    requestUrl = new URL(c.req.url);
+  } catch {
+    return null;
+  }
+  if (requestUrl.search) return null;
+  const cookie = c.req.header('cookie') || '';
+  if (/(?:^|;\s*)(?:hff_auth|dis_token|cms_token|appToken)=/.test(cookie)) return null;
+  const acceptLanguage = (c.req.header('accept-language') || '').split(',')[0].trim().toLowerCase().slice(0, 16);
+  const localeCookie = /(?:^|;\s*)hff_locale=([^;]+)/.exec(cookie)?.[1] || '';
+  const keyUrl = new URL('/__hff_html_cache', requestUrl.origin);
+  keyUrl.searchParams.set('path', requestUrl.pathname);
+  keyUrl.searchParams.set('lang', acceptLanguage);
+  if (localeCookie) keyUrl.searchParams.set('loc', localeCookie);
+  keyUrl.searchParams.set('v', `${FRAMEWORK_VERSION}-${SPEC_VERSION}`);
+  keyUrl.searchParams.set('b', String(Math.floor(Date.now() / 1000 / CACHE_EDGE_TTL)));
+  return new Request(keyUrl.toString(), { method: 'GET' });
+}
+
+function storedPageResponse(source: Response): Response {
+  const headers = new Headers(source.headers);
+  headers.set('cache-control', `public, max-age=${CACHE_EDGE_TTL}, stale-while-revalidate=600`);
+  return new Response(source.body, { status: source.status, headers });
+}
 
 const CLIENT_SCRIPT = `(function(){
   "use strict";
@@ -293,6 +331,37 @@ export function createApp(options: AppOptions = {}) {
   const app = new Hono<{ Bindings: Env }>();
   const rawFetch: typeof fetch = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
+  function fetchImplFor(c: Context, config: ResolvedConfig): typeof fetch {
+    if (options.fetchImpl) return options.fetchImpl;
+    const binding = (c.env as unknown as Env).HEADLESS_API;
+    if (!binding || typeof binding.fetch !== 'function') return (input, init) => globalThis.fetch(input as RequestInfo, init);
+    let apiOrigin = '';
+    try {
+      apiOrigin = new URL(config.apiOrigin).origin;
+    } catch {
+      apiOrigin = '';
+    }
+    return (input, init) => {
+      try {
+        const requestUrl = typeof input === 'string'
+          ? new URL(input)
+          : input instanceof URL
+            ? input
+            : new URL(input.url);
+        if (apiOrigin && requestUrl.origin === apiOrigin) {
+          return binding.fetch(requestUrl.toString(), init as RequestInit);
+        }
+      } catch {
+        // fall back to public fetch for non-API or malformed URLs
+      }
+      return globalThis.fetch(input as RequestInfo, init);
+    };
+  }
+
+  function createClient(c: Context, config: ResolvedConfig): HeadlessClient {
+    return new HeadlessClient(config, fetchImplFor(c, config));
+  }
+
   async function renderLocalized(
     c: Context,
     site: SitePayload,
@@ -363,7 +432,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/sitemap.xml', async (c) => {
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const boot = await loadSiteSafe(client, '', false);
       const defaultLocale = normalizeLocaleTag(boot.defaultLocale || 'en');
       const supported = supportedLocaleCodes(boot.locales, defaultLocale);
@@ -390,7 +459,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/llms.txt', async (c) => {
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const boot = await loadSiteSafe(client, '', false);
       const defaultLocale = normalizeLocaleTag(boot.defaultLocale || 'en');
       const routesData = await client.routes(defaultLocale).catch(() => ({ routes: [] as RouteEntry[] }));
@@ -405,7 +474,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/llms-full.txt', async (c) => {
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const boot = await loadSiteSafe(client, '', false);
       const defaultLocale = normalizeLocaleTag(boot.defaultLocale || 'en');
       const routesData = await client.routes(defaultLocale).catch(() => ({ routes: [] as RouteEntry[] }));
@@ -441,7 +510,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/app.webmanifest', async (c) => {
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const site = await loadSiteSafe(client, '', false);
       const manifest = buildAppManifest(site, originFor(c, config));
       return text(c, JSON.stringify(manifest), 'application/manifest+json; charset=utf-8', CACHE_DATA);
@@ -453,7 +522,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/.well-known/apple-app-site-association', async (c) => {
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const site = await loadSiteSafe(client, '', false);
       const data = site.aso?.appleAppSiteAssociation;
       if (!data) return json(c, { error: 'not configured' }, 404, 'no-store');
@@ -466,7 +535,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/.well-known/assetlinks.json', async (c) => {
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const site = await loadSiteSafe(client, '', false);
       const data = site.aso?.androidAssetLinks;
       if (!Array.isArray(data) || data.length === 0) return json(c, { error: 'not configured' }, 404, 'no-store');
@@ -479,7 +548,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/search', async (c) => {
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const boot = await loadSiteSafe(client, '', false);
       const defaultLocale = normalizeLocaleTag(boot.defaultLocale || 'en');
       const supported = supportedLocaleCodes(boot.locales, defaultLocale);
@@ -533,7 +602,7 @@ export function createApp(options: AppOptions = {}) {
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) return json(c, { ok: false, error: 'invalid form key' }, 400, 'no-store');
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const data = await readCapabilityBody(c);
       const token = readCookie(c.req.header('cookie'), 'hff_auth') || undefined;
       let id = '';
@@ -565,7 +634,7 @@ export function createApp(options: AppOptions = {}) {
     if (action !== 'login' && action !== 'logout') return json(c, { ok: false, error: 'unsupported auth action' }, 404, 'no-store');
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const token = readCookie(c.req.header('cookie'), 'hff_auth') || undefined;
       if (action === 'logout') {
         if (token) {
@@ -605,7 +674,7 @@ export function createApp(options: AppOptions = {}) {
   app.get('/api/hff/auth/me', async (c) => {
     try {
       const config = resolveConfig(c.env);
-      const client = new HeadlessClient(config, options.fetchImpl);
+      const client = createClient(c, config);
       const token = readCookie(c.req.header('cookie'), 'hff_auth') || undefined;
       if (!token) return json(c, { ok: false, error: 'unauthorized' }, 401, 'no-store');
       const user = await client.get('/auth/me', {}, { authToken: token });
@@ -660,9 +729,26 @@ export function createApp(options: AppOptions = {}) {
     let site: SitePayload | null = null;
     let locale = 'en';
     let requestPath = '/';
+    let cacheRequest: Request | null = null;
+    let pageCache: Cache | null = null;
     try {
       config = resolveConfig(c.env);
-      client = new HeadlessClient(config, options.fetchImpl);
+      cacheRequest = pageCacheKey(c);
+      pageCache = cacheRequest ? defaultPageCache() : null;
+      if (cacheRequest && pageCache) {
+        try {
+          const cached = await pageCache.match(cacheRequest);
+          if (cached) {
+            const headers = new Headers(cached.headers);
+            headers.set('x-hff-edge-cache', 'HIT');
+            headers.set('cache-control', CACHE_DOCUMENT);
+            return new Response(cached.body, { status: cached.status, headers });
+          }
+        } catch {
+          // ignore cache lookup failures
+        }
+      }
+      client = createClient(c, config);
       const bypassCache = c.req.header('x-hff-no-cache') === '1';
       const url = new URL(c.req.url);
       requestPath = url.pathname || '/';
@@ -770,7 +856,24 @@ export function createApp(options: AppOptions = {}) {
         notice
       }));
       const cacheControl = noIndex ? 'no-store' : CACHE_DOCUMENT;
-      return html(c, doc, 200, cacheControl);
+      const response = html(c, doc, 200, cacheControl);
+      if (!noIndex && cacheRequest && pageCache) {
+        try {
+          const storeCopy = new Response(doc, { status: 200, headers: new Headers(response.headers) });
+          storeCopy.headers.set('cache-control', `public, max-age=${CACHE_EDGE_TTL}, stale-while-revalidate=600`);
+          storeCopy.headers.delete('x-hff-edge-cache');
+          const putPromise = pageCache.put(cacheRequest, storeCopy).catch(() => undefined);
+          try {
+            c.executionCtx.waitUntil(putPromise);
+          } catch {
+            void putPromise;
+          }
+          response.headers.set('x-hff-edge-cache', 'MISS');
+        } catch {
+          // ignore cache write failures
+        }
+      }
+      return response;
     } catch (error) {
       const status = error instanceof HeadlessApiError ? (error.status === 404 ? 404 : 502) : 502;
       try {

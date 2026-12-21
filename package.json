@@ -1,6 +1,6 @@
 {
   "name": "headless-frontend-framework",
-  "version": "1.03.003",
+  "version": "1.03.006",
   "private": true,
   "type": "module",
   "description": "Headless loading framework for SEO/GEO/ASO-ready SSR webapps",
