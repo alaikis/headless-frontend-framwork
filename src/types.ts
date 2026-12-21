@@ -224,5 +224,6 @@ export interface Env {
   TRANSLATION_FINGERPRINT?: string;
   TRANSLATION_CACHE_TTL?: string;
   TRANSLATION_TIMEOUT_MS?: string;
+  TRANSLATION_SSR_ENABLED?: string;
   AI?: { run?: (model: string, input: unknown) => Promise<unknown> };
 }

@@ -640,6 +640,7 @@ describe('headless frontend framework', () => {
     expect(js).toContain('mobile-nav-toggle');
     expect(js).toContain('hero-video');
     expect(js).toContain('is-ready');
+    expect(js).toContain('data-consent-setting');
     expect(js).not.toContain('eval(');
 
     const loginRes = await app.request('/account', { headers: { accept: 'text/html' } }, env);
@@ -725,6 +726,46 @@ describe('headless frontend framework', () => {
     const client = await app.request('/hf-translation.js', {}, env);
     expect(client.status).toBe(200);
     expect(await client.text()).toContain('window.__E2C_I18N__');
+  });
+
+  it('renders prose, content forms, data tables, cookie settings and content sections', async () => {
+    const base = makeFetch();
+    const content: ContentResponse = {
+      path: '/privacy-policy',
+      title: 'Privacy Policy',
+      body: {
+        blocks: [
+          { type: 'prose', props: { title: 'Privacy Policy', breadcrumbLabel: 'Privacy Policy', lastUpdated: '1 January 2027', version: '2027-01', sections: [{ heading: '1. Controller', paragraphs: 'E2C B.V. is the controller.', bullets: 'Data\nLogs', ordered: false, tableHeaders: 'Purpose,Legal basis', tableRows: 'Handling|Contract', tableFirstColumnBold: false }] } },
+          { type: 'content_form', props: { formKey: 'contact', eyebrow: 'Contact', title: 'Send us a message', description: 'Tell us what you need.', inquiryType: 'contact', submitLabel: 'Send message', fields: [{ name: 'name', label: 'Name', type: 'text', required: true, placeholder: '' }, { name: 'email', label: 'Email', type: 'email', required: true, placeholder: '' }, { name: 'message', label: 'Message', type: 'textarea', required: true }, { name: 'privacy', label: 'I agree to the Privacy Policy', type: 'checkbox', required: true }], hiddenFields: { customer_type: 'contact' }, asideEyebrow: 'Contact details', asideTitle: 'E2C B.V.', asideText: 'The Netherlands', asideStepsTitle: 'What happens next', asideSteps: [{ title: 'Routing', text: 'Routed to the right team' }], asideFootnote: 'For privacy requests contact privacy@e2c-energy.com.' } },
+          { type: 'data_table', props: { title: 'Resources', heading: 'Access model', headers: ['Availability', 'Who can access'], rows: [['Public', 'All visitors'], ['Partner access', 'Approved partners']], firstColumnBold: false, surface: 'standard' } },
+          { type: 'cookie_settings', props: { title: 'Cookie Settings', breadcrumbLabel: 'Cookie Settings', intro: 'Manage cookies [Cookie Policy](/cookie-policy).', items: [{ key: 'necessary', title: 'Strictly necessary', text: 'Security', alwaysOn: true }, { key: 'analytics', title: 'Analytics', text: 'GA4', alwaysOn: false }], version: 'Consent version: 2027-01.' } },
+          { type: 'content_section', props: { title: 'Compare cooperation models', subtitle: 'Decision essentials', layout: 'muted', tables: [{ heading: 'Market', headers: 'Dimension,Installers', rows: 'Positioning|Core customers' }], actions: [{ label: 'Contact', href: '/contact', variant: 'outline' }] } }
+        ]
+      }
+    };
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname.endsWith('/content')) return new Response(JSON.stringify({ code: 0, msg: 'ok', data: content }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/privacy-policy', {}, env)).text();
+    expect(html).toContain('policy-content');
+    expect(html).toContain('1. Controller');
+    expect(html).toContain('Last updated:');
+    expect(html).toContain('E2C B.V. is the controller.');
+    expect(html).toContain('form-with-aside');
+    expect(html).toContain('Send us a message');
+    expect(html).toContain('action="/api/hff/forms/contact"');
+    expect(html).toContain('name="customer_type"');
+    expect(html).toContain('Contact details');
+    expect(html).toContain('class="compare"');
+    expect(html).toContain('Approved partners');
+    expect(html).toContain('cookie-settings');
+    expect(html).toContain('data-consent-setting="analytics"');
+    expect(html).toContain('Compare cooperation models');
+    expect(html).toContain('Core customers');
+    expect(html).not.toContain('Unsupported block:');
   });
 
   it('keeps version files consistent with the 1.00.000 scheme', () => {

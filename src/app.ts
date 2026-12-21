@@ -81,6 +81,62 @@ const CLIENT_SCRIPT = `(function(){
     el.className = "hf-notice" + (isError ? " hf-notice--error" : "");
     el.textContent = text;
   }
+  var consentCookie = "e2c_consent";
+  function readConsent(){
+    try {
+      var match = document.cookie.match(/(?:^|;\\s*)e2c_consent=([^;]+)/);
+      if (!match) return {};
+      var parsed = JSON.parse(decodeURIComponent(match[1]));
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (e) { return {}; }
+  }
+  function writeConsent(values){
+    try { document.cookie = consentCookie + "=" + encodeURIComponent(JSON.stringify(values)) + "; path=/; max-age=31536000; SameSite=Lax"; } catch (e) {}
+  }
+  function applyConsent(inputs, values){
+    inputs.forEach(function(input){
+      if (input.disabled) return;
+      var key = input.getAttribute("data-consent-setting");
+      input.checked = key === "necessary" ? true : values[key] === true;
+    });
+    var status = document.querySelector("[data-consent-status]");
+    if (status) status.textContent = "Your preferences are stored on this device.";
+  }
+  var consentInputs = Array.prototype.slice.call(document.querySelectorAll("[data-consent-setting]"));
+  if (consentInputs.length) {
+    var consentValues = readConsent();
+    applyConsent(consentInputs, consentValues);
+    document.querySelectorAll("[data-consent-action]").forEach(function(button){
+      button.addEventListener("click", function(){
+        var action = button.getAttribute("data-consent-action");
+        var next = {};
+        consentInputs.forEach(function(input){
+          var key = input.getAttribute("data-consent-setting");
+          if (!key) return;
+          if (input.disabled || key === "necessary") next[key] = true;
+          else if (action === "accept") next[key] = true;
+          else if (action === "reject") next[key] = false;
+          else next[key] = !!input.checked;
+        });
+        writeConsent(next);
+        applyConsent(consentInputs, next);
+      });
+    });
+    var consentForm = document.querySelector("[data-consent-form]");
+    if (consentForm) {
+      consentForm.addEventListener("submit", function(event){
+        event.preventDefault();
+        var next = {};
+        consentInputs.forEach(function(input){
+          var key = input.getAttribute("data-consent-setting");
+          if (!key) return;
+          next[key] = input.disabled || key === "necessary" ? true : !!input.checked;
+        });
+        writeConsent(next);
+        applyConsent(consentInputs, next);
+      });
+    }
+  }
   document.querySelectorAll("form.hf-form").forEach(function(form){
     form.addEventListener("submit", function(event){
       var action = form.getAttribute("action") || "";
@@ -246,7 +302,8 @@ export function createApp(options: AppOptions = {}) {
     const active = site.translation?.enabled === true && translationTargetLang(locale) !== 'en';
     if (!active) return render(false);
     const translationEnv = c.env as unknown as TranslationEnv;
-    if (isPageTranslationEnabled(translationEnv)) {
+    const ssrEnabled = String((c.env as unknown as Env).TRANSLATION_SSR_ENABLED || '').toLowerCase() === 'true';
+    if (ssrEnabled && isPageTranslationEnabled(translationEnv)) {
       try {
         const source = render(false);
         const translated = await translateHtmlPage(translationEnv, source, locale);

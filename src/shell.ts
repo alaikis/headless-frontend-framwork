@@ -227,7 +227,7 @@ export function renderDocument(input: DocumentInput): string {
     noIndex: input.noIndex
   });
   const themeCss = buildThemeCss(site.theme?.tokens, site.theme?.css);
-  const isHeroFirst = blocks.some((block) => block?.type === 'hero' || block?.type === 'media_hero');
+  const isHeroFirst = blocks.some((block) => ['hero', 'media_hero', 'prose', 'cookie_settings'].includes(block?.type));
   const pageTitle = !isHeroFirst && content.title ? `<h1 class="page-title">${escapeHtml(content.title)}</h1>` : '';
   const noticeHtml = input.notice?.text
     ? `<div class="hf-notice${input.notice.error ? ' hf-notice--error' : ''}" role="status">${escapeHtml(input.notice.text)}</div>`
