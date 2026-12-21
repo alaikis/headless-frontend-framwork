@@ -112,7 +112,7 @@ function sectionWrap(ctx: RenderContext, blockType: string, surface: unknown, in
   const resolved = schemaClass(ctx, blockType, 'sectionStyles', style, defaultClass);
   const className = resolved || defaultClass;
   const background = style === 'muted' || style === 'tight' ? ' style="background:var(--surface-2)"' : '';
-  return `<section class="${escapeAttr(className)}"${attrs}${background}><div class="container">${inner}</div></section>`;
+  return `<section class="${escapeAttr(className)}"${attrs}${background} data-hf-reveal><div class="container">${inner}</div></section>`;
 }
 
 function sectionHead(props: Record<string, unknown>): string {
@@ -381,6 +381,8 @@ function renderMediaHero(props: Record<string, unknown>, ctx: RenderContext): Re
   const compact = props.compact === true || props.compact === 'yes' || props.compact === 'true';
   const fadeBottom = props.fadeBottom === true || props.fadeBottom === 'yes' || props.fadeBottom === 'true';
   const fullHeight = props.fullHeight === true || props.fullHeight === 'yes' || props.fullHeight === 'true';
+  const animation = safeVariant(props.animation) || 'full';
+  const scrollLabel = str(props.scrollLabel).trim();
   const heroBrands = arr(props.brands)
     .map((item) => {
       const row = record(item);
@@ -397,7 +399,7 @@ function renderMediaHero(props: Record<string, unknown>, ctx: RenderContext): Re
   const kickerHtml = kicker ? `<span class="hero-kicker">${escapeHtml(kicker)}</span>` : '';
   const statsHtml = stats.length ? `<div class="hero-stats">${stats.map((item) => `<span>${escapeHtml(item)}</span>`).join('')}</div>` : '';
   const videoHtml = video
-    ? `<video class="hero-video" autoplay muted loop playsinline preload="metadata"${image ? ` poster="${escapeAttr(image)}"` : ''}><source src="${escapeHtml(video)}" type="video/mp4"></video>`
+    ? `<video class="hero-video" autoplay muted loop playsinline preload="auto" aria-hidden="true"${image ? ` poster="${escapeAttr(image)}"` : ''}><source src="${escapeHtml(video)}" type="video/mp4"></video>`
     : '';
   const immersiveDefault = variant === 'immersive' || fadeBottom;
   const resolved = resolveVariant(
@@ -412,9 +414,12 @@ function renderMediaHero(props: Record<string, unknown>, ctx: RenderContext): Re
     const background = image
       ? `<div class="hero-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>`
       : '<div class="hero-bg"></div>';
-    const decoration = '<div class="hero-3d" aria-hidden="true"><div class="hero-3d-grid"></div><div class="hero-3d-orb hero-3d-orb--a"></div><div class="hero-3d-orb hero-3d-orb--b"></div><div class="hero-3d-ring"></div></div>';
+    const decoration = '<div class="hero-3d" aria-hidden="true"><div class="hero-3d-parallax"><div class="hero-3d-grid"></div><div class="hero-3d-orb hero-3d-orb--a"></div><div class="hero-3d-orb hero-3d-orb--b"></div><div class="hero-3d-ring"></div><div class="hero-3d-cube"><span class="hero-3d-cube-face hero-3d-cube-face--front"></span><span class="hero-3d-cube-face hero-3d-cube-face--back"></span><span class="hero-3d-cube-face hero-3d-cube-face--right"></span><span class="hero-3d-cube-face hero-3d-cube-face--left"></span><span class="hero-3d-cube-face hero-3d-cube-face--top"></span><span class="hero-3d-cube-face hero-3d-cube-face--bottom"></span></div></div></div>';
+    const scrollHtml = scrollLabel
+      ? `<button type="button" class="hero-scroll" data-hero-scroll aria-label="${escapeAttr(scrollLabel)}"><span>${escapeHtml(scrollLabel)}</span><i aria-hidden="true"></i></button>`
+      : '';
     return {
-      html: `<section class="${escapeAttr(resolved.className || 'hero-immersive')}${fullHeight ? ' hf-hero-fullscreen' : ''}" data-hf-block="media-hero">${videoHtml}${background}<div class="hero-overlay"></div>${decoration}<div class="container">${eyebrow && !kicker ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}${heroBrandsHtml}</div></section>`
+      html: `<section class="${escapeAttr(resolved.className || 'hero-immersive')}${fullHeight ? ' hf-hero-fullscreen' : ''}" data-hf-block="media-hero" data-hf-anim="${escapeAttr(animation)}">${videoHtml}${background}<div class="hero-overlay"></div>${decoration}<div class="container">${eyebrow && !kicker ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${kickerHtml}${title ? `<h1>${escapeHtml(title)}</h1>` : ''}${subtitle ? `<p class="lead">${escapeHtml(subtitle)}</p>` : ''}${actions}${statsHtml}${heroBrandsHtml}</div>${scrollHtml}</section>`
     };
   }
   const standardClass = [resolved.className || 'media-hero', compact ? 'compact' : ''].filter(Boolean).join(' ');
@@ -468,7 +473,10 @@ function renderImageCards(props: Record<string, unknown>, ctx: RenderContext): R
         return `<article class="${cls}" data-hf-card="resource">${media}${str(p.badge) ? `<span class="badge">${escapeHtml(str(p.badge))}</span>` : ''}${eyebrowHtml}${titleHtml}${textHtml}${links}${!links && safeHref(str(p.href)) ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View resources')}</a>` : ''}</article>`;
       }
       if (cardLayout === 'info') {
-        return `<article class="${cls}" data-hf-card="info">${media}${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${bullets}${noteHtml}${links}${!links && safeHref(str(p.href)) ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View')}</a>` : ''}</article>`;
+        const infoLink = !links && safeHref(str(p.href))
+          ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(ctx.localize(safeHref(str(p.href))))}">${escapeHtml(str(p.cta) || 'View')}</a>`
+          : '';
+        return `<article class="${cls}" data-hf-card="info">${media}<div class="info-card-body">${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${bullets}${noteHtml}${links}${infoLink}</div></article>`;
       }
       if (cardLayout === 'glass') {
         return `<article class="${cls}" data-hf-card="glass">${media}${eyebrowHtml}${titleHtml}${subtitleHtml}${textHtml}${noteHtml}${bullets}${links}${next}</article>`;
@@ -526,6 +534,9 @@ function renderCtaBand(props: Record<string, unknown>, ctx: RenderContext): Rend
   const image = safeImageUrl(str(props.image));
   const title = str(props.title).trim();
   const text = str(props.text).trim();
+  const eyebrow = str(props.eyebrow).trim();
+  const badges = textList(props.badges);
+  const badgesHtml = badges.length ? `<div class="hf-cta-badges">${badges.map((item) => `<span>${escapeHtml(item)}</span>`).join('')}</div>` : '';
   const resolved = resolveVariant(
     ctx,
     'cta_band',
@@ -537,12 +548,12 @@ function renderCtaBand(props: Record<string, unknown>, ctx: RenderContext): Rend
     const actions = actionsHtml(props.actions, ctx, 'hero-actions', '', true);
     const bg = `<div class="bottom-bg"${bgStyle(image)} role="img" aria-label="${escapeAttr(title)}"></div>`;
     return {
-      html: `<section class="${escapeAttr(resolved.className || 'immersive-bottom')}" data-hf-block="cta-band">${bg}<div class="bottom-overlay"></div><div class="container"><div class="glass-card">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div></div></section>`
+      html: `<section class="${escapeAttr(resolved.className || 'immersive-bottom')}" data-hf-block="cta-band" data-hf-reveal>${bg}<div class="bottom-overlay"></div><div class="container"><div class="glass-card hf-cta-panel">${eyebrow ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${badgesHtml}${actions}</div></div></section>`
     };
   }
   const actions = actionsHtml(props.actions, ctx, 'hero-actions');
   return {
-    html: sectionWrap(ctx, 'cta_band', 'standard', `<div class="${escapeAttr(resolved.className || 'media-band')}">${image ? `<div class="band-bg"${bgStyle(image)}></div>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${actions}</div>`, ' data-hf-block="cta-band"')
+    html: sectionWrap(ctx, 'cta_band', 'standard', `<div class="${escapeAttr(resolved.className || 'media-band')}">${image ? `<div class="band-bg"${bgStyle(image)}></div>` : ''}${eyebrow ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${badgesHtml}${actions}</div>`, ' data-hf-block="cta-band"')
   };
 }
 
@@ -695,6 +706,19 @@ function renderContentForm(props: Record<string, unknown>, ctx: RenderContext): 
   if (str(props.asideEyebrow)) asideParts.push(`<p class="eyebrow">${escapeHtml(str(props.asideEyebrow))}</p>`);
   if (str(props.asideTitle)) asideParts.push(`<h3>${escapeHtml(str(props.asideTitle))}</h3>`);
   if (str(props.asideText).trim()) asideParts.push(paragraphsHtml(props.asideText, ctx, 'muted'));
+  const asideStats = arr(props.asideStats)
+    .map((item) => {
+      if (typeof item === 'string') {
+        const [value, ...rest] = item.split('|');
+        return { value: str(value).trim(), label: rest.join('|').trim() };
+      }
+      const row = record(item);
+      return { value: str(row.value ?? row.title).trim(), label: str(row.label ?? row.text).trim() };
+    })
+    .filter((item) => item.value);
+  if (asideStats.length) {
+    asideParts.push(`<div class="hf-cta-stats">${asideStats.map((item) => `<div><strong>${escapeHtml(item.value)}</strong>${item.label ? `<span>${escapeHtml(item.label)}</span>` : ''}</div>`).join('')}</div>`);
+  }
   if (str(props.asideBullets).trim()) asideParts.push(listHtml(props.asideBullets, false, 'feature-list', ctx));
   const steps = arr(props.asideSteps).map(record).filter((step) => str(step.title) || str(step.text));
   if (str(props.asideStepsTitle)) asideParts.push(`<h3 style="margin-top:22px">${escapeHtml(str(props.asideStepsTitle))}</h3>`);
@@ -899,6 +923,60 @@ function renderProductCategories(props: Record<string, unknown>, ctx: RenderCont
   };
 }
 
+function renderVideoStories(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
+  const items = arr(props.items ?? props.stories ?? props.cards)
+    .map((item) => {
+      const row = record(item);
+      const title = str(row.title).trim();
+      if (!title) return '';
+      const poster = safeImageUrl(str(row.poster ?? row.image));
+      const video = safeImageUrl(str(row.video));
+      const caption = str(row.caption ?? row.text).trim();
+      const duration = str(row.duration).trim();
+      const href = safeHref(str(row.href));
+      const cta = str(row.cta).trim();
+      const attrs = [
+        'data-hf-story',
+        `data-title="${escapeAttr(title)}"`,
+        caption ? `data-caption="${escapeAttr(caption)}"` : '',
+        poster ? `data-poster="${escapeAttr(poster)}"` : '',
+        video ? `data-video="${escapeAttr(video)}"` : '',
+        href ? `data-href="${escapeAttr(ctx.localize(href))}"` : '',
+        cta ? `data-cta="${escapeAttr(cta)}"` : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const media = poster
+        ? `<img class="hf-story-poster" src="${escapeHtml(poster)}" alt="${escapeAttr(title)}" loading="lazy" decoding="async">`
+        : `<span class="hf-story-fallback" aria-hidden="true">${escapeHtml(title.slice(0, 1))}</span>`;
+      return `<article class="hf-story-card">
+      <button type="button" class="hf-story-media" ${attrs} aria-label="Play story: ${escapeAttr(title)}">
+        ${media}
+        <span class="hf-story-shade" aria-hidden="true"></span>
+        <span class="hf-story-play" aria-hidden="true"><i></i></span>
+        ${duration ? `<span class="hf-story-duration">${escapeHtml(duration)}</span>` : ''}
+        ${video ? '<span class="hf-story-badge">Video</span>' : ''}
+      </button>
+      <div class="hf-story-body"><h3>${escapeHtml(title)}</h3>${caption ? `<p>${escapeHtml(caption)}</p>` : ''}${
+        href ? `<a class="hf-story-link" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(cta || 'Learn more')} &rarr;</a>` : ''
+      }</div>
+    </article>`;
+    })
+    .filter(Boolean);
+  if (items.length === 0) return { html: '' };
+  const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
+  const surface = props.surface ?? props.sectionStyle ?? 'standard';
+  return {
+    html: sectionWrap(
+      ctx,
+      'video_stories',
+      surface,
+      `${sectionHead(props)}<div class="hf-story-grid" style="--hf-story-cols:${columns}">${items.join('')}</div>`,
+      ' data-hf-block="video-stories"'
+    )
+  };
+}
+
 function renderMapEmbed(props: Record<string, unknown>): RenderedBlock {
   const embedUrl = str(props.embedUrl);
   if (!/^https:\/\/(?:www\.)?(?:google\.[a-z.]+\/maps|maps\.google\.[a-z.]+\/)/i.test(embedUrl)) return { html: '' };
@@ -996,6 +1074,9 @@ export function renderBlocks(
           break;
         case 'product_categories':
           result = renderProductCategories(props, ctx);
+          break;
+        case 'video_stories':
+          result = renderVideoStories(props, ctx);
           break;
         case 'map_embed':
           result = renderMapEmbed(props);

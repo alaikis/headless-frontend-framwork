@@ -877,6 +877,134 @@ describe('headless frontend framework', () => {
     expect(html).toContain('Back to catalogue');
   });
 
+  it('renders immersive hero video + 3D layer + scroll cue and reveal attributes', async () => {
+    const content: ContentResponse = {
+      path: '/',
+      title: 'Home',
+      body: {
+        blocks: [
+          {
+            type: 'media_hero',
+            props: {
+              variant: 'immersive',
+              fullHeight: true,
+              animation: 'full',
+              scrollLabel: 'Scroll to explore',
+              title: 'Immersive hero',
+              subtitle: 'Video background',
+              image: 'https://cdn.example.com/poster.jpg',
+              video: 'https://cdn.example.com/hero.mp4',
+              stats: ['2000 m² warehouse'],
+              actions: [{ label: 'Become a Partner', href: '/contact', variant: 'primary' }]
+            }
+          },
+          {
+            type: 'cta_band',
+            props: {
+              variant: 'immersive-bottom',
+              eyebrow: 'Next step',
+              title: 'Professional CTA',
+              text: 'Talk to our team.',
+              badges: ['24h response', 'Local stock'],
+              actions: [{ label: 'Contact us', href: '/contact', variant: 'primary' }]
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('data-hf-anim="full"');
+    expect(html).toContain('hero-3d-cube');
+    expect(html).toContain('data-hero-scroll');
+    expect(html).toContain('Scroll to explore');
+    expect(html).toContain('class="hero-video"');
+    expect(html).toContain('poster="https://cdn.example.com/poster.jpg"');
+    expect(html).toContain('data-hf-reveal');
+    expect(html).toContain('hf-cta-panel');
+    expect(html).toContain('Next step');
+    expect(html).toContain('24h response');
+  });
+
+  it('renders short-video story cards with CMS-driven lightbox data', async () => {
+    const content: ContentResponse = {
+      path: '/stories',
+      title: 'Stories',
+      body: {
+        blocks: [
+          {
+            type: 'video_stories',
+            props: {
+              eyebrow: 'Inside E2C',
+              title: 'Stories',
+              columns: 3,
+              items: [
+                {
+                  title: 'Rotterdam warehouse',
+                  caption: 'Local stock ready for channel partners.',
+                  poster: 'https://cdn.example.com/warehouse.jpg',
+                  video: 'https://cdn.example.com/story.mp4',
+                  duration: '0:45',
+                  href: '/about',
+                  cta: 'About E2C'
+                },
+                {
+                  title: 'Installer support',
+                  caption: 'Technical guidance on site.',
+                  poster: 'https://cdn.example.com/installer.jpg'
+                }
+              ]
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/stories': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/stories', {}, env)).text();
+    expect(html).toContain('data-hf-block="video-stories"');
+    expect(html).toContain('data-hf-story');
+    expect(html).toContain('data-video="https://cdn.example.com/story.mp4"');
+    expect(html).toContain('data-poster="https://cdn.example.com/warehouse.jpg"');
+    expect(html).toContain('hf-story-duration');
+    expect(html).toContain('0:45');
+    expect(html).toContain('Installer support');
+    expect(html).toContain('data-cta="About E2C"');
+  });
+
+  it('renders CTA trust stats in content form aside', async () => {
+    const content: ContentResponse = {
+      path: '/contact',
+      title: 'Contact',
+      body: {
+        blocks: [
+          {
+            type: 'content_form',
+            props: {
+              formKey: 'contact',
+              title: 'Request a quote',
+              fields: [{ name: 'email', label: 'Email', type: 'email', required: true }],
+              asideTitle: 'Why partner with E2C',
+              asideStats: [
+                { value: '2000 m²', label: 'Rotterdam warehouse' },
+                { value: '24h', label: 'Response time' }
+              ],
+              asideBullets: 'Local stock\nTechnical support'
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/contact': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/contact', {}, env)).text();
+    expect(html).toContain('hf-cta-stats');
+    expect(html).toContain('2000 m²');
+    expect(html).toContain('Rotterdam warehouse');
+    expect(html).toContain('24h');
+  });
+
   it('renders global lead modal, cookie banner and WhatsApp float from CMS payload only', async () => {
     const { fetchImpl } = makeFetch();
     const app = createApp({ fetchImpl });

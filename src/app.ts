@@ -67,6 +67,9 @@ function storedPageResponse(source: Response): Response {
 
 const CLIENT_SCRIPT = `(function(){
   "use strict";
+  var reduceMotion = false;
+  try { reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+  if (!reduceMotion) document.documentElement.classList.add("hf-motion");
   function closeMenus(except){
     document.querySelectorAll("details.nav-drop[open], details.lang-switch[open]").forEach(function(details){
       if (details !== except) details.removeAttribute("open");
@@ -90,11 +93,13 @@ const CLIENT_SCRIPT = `(function(){
     });
   });
   document.querySelectorAll("video.hero-video").forEach(function(video){
+    if (reduceMotion) { try { video.pause(); video.removeAttribute("autoplay"); } catch (e) {} return; }
     function markReady(){ video.classList.add("is-ready"); }
     if (video.readyState >= 2) markReady();
     video.addEventListener("loadeddata", markReady);
     video.addEventListener("canplay", markReady);
     video.addEventListener("playing", markReady);
+    try { var playPromise = video.play(); if (playPromise && playPromise.catch) playPromise.catch(function(){}); } catch (e) {}
   });
   document.addEventListener("keydown", function(event){
     if (event.key === "Escape") {
@@ -218,6 +223,106 @@ const CLIENT_SCRIPT = `(function(){
       button.classList.add("is-active");
     });
   });
+  var revealEls = document.querySelectorAll("[data-hf-reveal]");
+  if (revealEls.length) {
+    if (reduceMotion || !("IntersectionObserver" in window)) {
+      revealEls.forEach(function(el){ el.classList.add("is-inview"); });
+    } else {
+      var revealObserver = new IntersectionObserver(function(entries){
+        entries.forEach(function(entry){
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-inview");
+          revealObserver.unobserve(entry.target);
+        });
+      }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+      revealEls.forEach(function(el){ revealObserver.observe(el); });
+    }
+  }
+  if (!reduceMotion && window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    document.querySelectorAll(".hero-immersive").forEach(function(hero){
+      if (hero.getAttribute("data-hf-anim") !== "full") return;
+      var rafId = 0;
+      hero.addEventListener("pointermove", function(event){
+        if (rafId) return;
+        rafId = requestAnimationFrame(function(){
+          rafId = 0;
+          var rect = hero.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          var x = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+          var y = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+          hero.style.setProperty("--hf-mx", x.toFixed(3));
+          hero.style.setProperty("--hf-my", y.toFixed(3));
+        });
+      });
+      hero.addEventListener("pointerleave", function(){
+        hero.style.setProperty("--hf-mx", "0");
+        hero.style.setProperty("--hf-my", "0");
+      });
+    });
+  }
+  document.addEventListener("click", function(event){
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    var cue = target.closest("[data-hero-scroll]");
+    if (!cue) return;
+    var hero = cue.closest(".hero-immersive, .media-hero");
+    var next = hero ? hero.nextElementSibling : null;
+    if (next && next.scrollIntoView) next.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    else window.scrollBy(0, window.innerHeight * 0.85);
+  });
+  var storyDialog = null;
+  function closeStory(){
+    if (!storyDialog) return;
+    var openVideo = storyDialog.querySelector("video");
+    if (openVideo) { try { openVideo.pause(); } catch (e) {} }
+    storyDialog.remove();
+    storyDialog = null;
+    document.body.classList.remove("hf-modal-open");
+  }
+  function openStory(trigger){
+    closeStory();
+    var title = trigger.getAttribute("data-title") || "";
+    var caption = trigger.getAttribute("data-caption") || "";
+    var poster = trigger.getAttribute("data-poster") || "";
+    var video = trigger.getAttribute("data-video") || "";
+    var href = trigger.getAttribute("data-href") || "";
+    var cta = trigger.getAttribute("data-cta") || "Learn more";
+    var dialog = document.createElement("div");
+    dialog.className = "hf-story-dialog";
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    var media = "";
+    if (video) {
+      media = '<video class="hf-story-dialog-media" controls playsinline autoplay' + (poster ? ' poster="' + poster.replace(/"/g, "&quot;") + '"' : '') + ' src="' + video.replace(/"/g, "&quot;") + '"></video>';
+    } else if (poster) {
+      media = '<img class="hf-story-dialog-media" src="' + poster.replace(/"/g, "&quot;") + '" alt="">';
+    }
+    dialog.innerHTML = '<div class="hf-story-dialog-card"><button type="button" class="hf-story-dialog-close" aria-label="Close" data-story-close>&times;</button><div class="hf-story-dialog-media-wrap">' + media + '</div><div class="hf-story-dialog-body"><h3></h3><p></p>' + (href ? '<a class="btn btn-sm" data-story-link href=""></a>' : '') + '</div></div>';
+    dialog.querySelector(".hf-story-dialog-body h3").textContent = title;
+    var captionEl = dialog.querySelector(".hf-story-dialog-body p");
+    if (caption) captionEl.textContent = caption; else if (captionEl) captionEl.remove();
+    if (href) {
+      var linkEl = dialog.querySelector("[data-story-link]");
+      if (linkEl) { linkEl.setAttribute("href", href); linkEl.textContent = cta; }
+    }
+    dialog.addEventListener("click", function(clickEvent){
+      if (clickEvent.target === dialog || (clickEvent.target instanceof Element && clickEvent.target.closest("[data-story-close]"))) closeStory();
+    });
+    document.body.appendChild(dialog);
+    storyDialog = dialog;
+    document.body.classList.add("hf-modal-open");
+    var storyVideo = dialog.querySelector("video");
+    if (storyVideo) { try { var pr = storyVideo.play(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {} }
+    var closeBtn = dialog.querySelector("[data-story-close]");
+    if (closeBtn && closeBtn.focus) { try { closeBtn.focus(); } catch (e) {} }
+  }
+  document.addEventListener("click", function(event){
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    var trigger = target.closest("[data-hf-story]");
+    if (trigger) { event.preventDefault(); openStory(trigger); }
+  });
+  document.addEventListener("keydown", function(event){ if (event.key === "Escape" && storyDialog) closeStory(); });
   var cookieBanner = document.getElementById("hf-cookie-banner");
   if (cookieBanner) {
     try {
