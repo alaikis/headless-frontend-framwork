@@ -1163,6 +1163,113 @@ describe('headless frontend framework', () => {
     expect(html).toContain('Back to products');
   });
 
+  it('renders Tesla-style product detail sections: sticky nav, highlights and specs', async () => {
+    const content: ContentResponse = {
+      path: '/products/sun-5k',
+      title: 'SUN-5K',
+      body: {
+        blocks: [
+          {
+            type: 'product_detail',
+            props: {
+              eyebrow: 'Product',
+              title: 'SUN-5K Hybrid Inverter',
+              model: 'DSK-5K',
+              brandName: 'Deye',
+              brandSlug: 'deye',
+              categoryName: 'Inverter',
+              categorySlug: 'inverter',
+              stockStatus: 'in_stock',
+              tags: ['Hybrid', '5 kW'],
+              images: ['https://cdn.example.com/sun-1.jpg'],
+              params: [
+                { label: 'Model', value: 'DSK-5K' },
+                { label: 'Power', value: '5 kW' }
+              ],
+              description: 'Hybrid inverter for residential use.',
+              highlights: ['5 kW output', 'Hybrid ready'],
+              overviewLabel: 'Overview',
+              featuresLabel: 'Highlights',
+              specsLabel: 'Specifications',
+              inquireLabel: 'Inquire Now',
+              trustItems: ['Local stock in Rotterdam'],
+              showDescription: true
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/products/sun-5k': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/products/sun-5k', {}, env)).text();
+    expect(html).toContain('class="hf-pdp-nav"');
+    expect(html).toContain('href="#pdp-overview"');
+    expect(html).toContain('href="#pdp-features"');
+    expect(html).toContain('href="#pdp-specs"');
+    expect(html).toContain('id="pdp-features"');
+    expect(html).toContain('id="pdp-specs"');
+    expect(html).toContain('hf-pdp-tags');
+    expect(html).toContain('Hybrid');
+    expect(html).toContain('hf-pdp-step');
+    expect(html).toContain('hf-spec-grid--full');
+    expect(html).toContain('Specifications');
+  });
+
+  it('renders brand page sticky subnav and scenario scenes', async () => {
+    const content: ContentResponse = {
+      path: '/brands/deye',
+      title: 'Deye',
+      body: {
+        blocks: [
+          {
+            type: 'brand_detail',
+            props: {
+              brand: { id: 4, name: 'Deye', slug: 'deye' },
+              title: 'Deye',
+              role: 'Official Authorized Tier-1 Distributor',
+              lead: 'Deye products through E2C.',
+              facts: [{ value: '25', label: 'Products' }],
+              storyTitle: 'About Deye',
+              story: 'Brand story.',
+              highlights: ['Authorised partner'],
+              productsTitle: 'Products from Deye',
+              products: [{ title: 'SUN-5K', href: '/products/sun-5k', image: 'https://cdn.example.com/sun.jpg' }],
+              scenesEyebrow: 'Scenarios',
+              scenesTitle: 'Deye in real projects',
+              scenesSubtitle: 'Where Deye products are deployed.',
+              scenes: [
+                {
+                  title: 'Residential storage',
+                  text: 'Hybrid inverters and batteries for homes.',
+                  image: 'https://cdn.example.com/home.jpg',
+                  href: '/solutions/residential',
+                  cta: 'Explore'
+                }
+              ],
+              navOverviewLabel: 'Overview',
+              navScenesLabel: 'Scenarios',
+              navProductsLabel: 'Products',
+              contactLabel: 'Contact sales',
+              contactHref: '/contact'
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/brands/deye': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/brands/deye', {}, env)).text();
+    expect(html).toContain('class="hf-brand-subnav"');
+    expect(html).toContain('href="#brand-overview"');
+    expect(html).toContain('href="#brand-scenes"');
+    expect(html).toContain('href="#brand-products"');
+    expect(html).toContain('id="brand-scenes"');
+    expect(html).toContain('hf-brand-scene');
+    expect(html).toContain('Deye in real projects');
+    expect(html).toContain('Residential storage');
+    expect(html).toContain('href="/solutions/residential"');
+  });
+
   it('renders global lead modal, cookie banner and WhatsApp float from CMS payload only', async () => {
     const { fetchImpl } = makeFetch();
     const app = createApp({ fetchImpl });
