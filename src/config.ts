@@ -4,6 +4,7 @@ import { SPEC_VERSION } from './version';
 export interface ResolvedConfig {
   apiOrigin: string;
   site: string;
+  host?: string;
   specVersion: string;
   publicOrigin: string;
   indexing: boolean;

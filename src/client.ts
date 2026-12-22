@@ -56,6 +56,7 @@ export class HeadlessClient {
   private buildUrl(path: string, params: Record<string, string | number | undefined>): string {
     const url = new URL(`${this.config.apiOrigin}/api/headless/v1${path}`);
     url.searchParams.set('site', this.config.site);
+    if (this.config.host) url.searchParams.set('host', this.config.host);
     for (const [key, value] of Object.entries(params)) {
       if (value === undefined || value === null || value === '') continue;
       url.searchParams.set(key, String(value));

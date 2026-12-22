@@ -456,6 +456,24 @@ describe('headless frontend framework', () => {
     expect(commerceBody.data?.ok).toBe(true);
   });
 
+  it('resolves the site from the request host on custom domains', async () => {
+    const base = makeFetch();
+    const seen: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      seen.push(url.toString());
+      return base.fetchImpl(input, init);
+    };
+    const app = createApp({ fetchImpl });
+    const res = await app.request('https://xuanye.e2c-energy.com/about', {}, env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('rel="canonical" href="https://xuanye.e2c-energy.com/about"');
+    expect(html).not.toContain('https://site.example.com/about');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((url) => new URL(url).searchParams.get('host') === 'xuanye.e2c-energy.com')).toBe(true);
+  });
+
   it('emits semantic theme tokens and legacy aliases with sanitized custom CSS', async () => {
     const base = makeFetch();
     const fetchImpl: typeof fetch = async (input, init) => {

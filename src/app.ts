@@ -406,6 +406,15 @@ const CLIENT_SCRIPT = `(function(){
 })();`;
 
 function originFor(c: Context, config: ResolvedConfig): string {
+  try {
+    const requestUrl = new URL(c.req.url);
+    const host = requestUrl.hostname.toLowerCase();
+    if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.endsWith('.workers.dev')) {
+      return requestUrl.origin;
+    }
+  } catch {
+    // fall back to configured origin
+  }
   const configured = config.publicOrigin.replace(/\/+$/, '');
   if (configured) return configured;
   try {
@@ -556,8 +565,25 @@ export function createApp(options: AppOptions = {}) {
     };
   }
 
+  function requestHost(c: Context): string | undefined {
+    let raw = (c.req.header('host') || '').trim().toLowerCase();
+    if (!raw) {
+      try {
+        raw = new URL(c.req.url).hostname.toLowerCase();
+      } catch {
+        raw = '';
+      }
+    }
+    if (!raw) return undefined;
+    const host = raw.split(':')[0]?.trim();
+    if (!host || host.length > 253 || !/^[a-z0-9.-]+$/.test(host)) return undefined;
+    return host;
+  }
+
   function createClient(c: Context, config: ResolvedConfig): HeadlessClient {
-    return new HeadlessClient(config, fetchImplFor(c, config));
+    const host = requestHost(c);
+    const requestConfig = host ? { ...config, host } : config;
+    return new HeadlessClient(requestConfig, fetchImplFor(c, config));
   }
 
   async function renderLocalized(
@@ -905,6 +931,8 @@ export function createApp(options: AppOptions = {}) {
       const token = readCookie(c.req.header('cookie'), 'hff_auth') || '';
       const url = new URL(`${config.apiOrigin}/api/headless/v1/commerce/${rawPath}`);
       url.searchParams.set('site', config.site);
+      const requestHostName = requestHost(c);
+      if (requestHostName) url.searchParams.set('host', requestHostName);
       for (const [key, value] of new URL(c.req.url).searchParams.entries()) {
         if (!url.searchParams.has(key)) url.searchParams.set(key, value);
       }
