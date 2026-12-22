@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { clearHeadlessCache } from '../src/client';
+import { buildThemeCss } from '../src/theme';
 import type { Env, SitePayload, ContentResponse, RouteEntry } from '../src/types';
 
 const ROOT = resolve(__dirname, '..');
@@ -836,6 +837,16 @@ describe('headless frontend framework', () => {
     expect(html).toContain('class="hf-route-progress"');
     expect(html).toContain('type="speculationrules"');
     expect(html).toContain('"eagerness":"moderate"');
+  });
+
+  it('emits valid theme CSS with balanced strings and real check-mark content', () => {
+    const css = buildThemeCss(undefined, '');
+    expect(css).toContain('content:"✓"');
+    expect(css).not.toContain('鉁');
+    const quotes = css.match(/"/g) || [];
+    expect(quotes.length % 2).toBe(0);
+    const oddLines = css.split('\n').filter((line) => (line.match(/"/g) || []).length % 2 === 1);
+    expect(oddLines).toEqual([]);
   });
 
   it('keeps version files consistent with the 1.00.000 scheme', () => {
