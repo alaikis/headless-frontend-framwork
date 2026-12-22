@@ -123,7 +123,13 @@ function headerHtml(input: {
 }): string {
   const { site, locale, defaultLocale, supported, currentPath, localize } = input;
   const header = site.header;
-  const logo = (header?.logo && header.logo.trim()) || site.name;
+  const rawLogo = (header?.logo || '').trim();
+  const logoIsImage = /^(?:https?:)?\/\/|^\//i.test(rawLogo) && !/\s/.test(rawLogo) && rawLogo.length <= 500;
+  const logoSrc = logoIsImage ? (rawLogo.startsWith('//') ? `https:${rawLogo}` : rawLogo) : '';
+  const brandLabel = (site.name || 'E2C Energy').trim() || 'E2C Energy';
+  const brandMark = logoSrc
+    ? `<img class="site-brand-logo" src="${escapeAttr(logoSrc)}" alt="${escapeAttr(brandLabel)}" loading="eager" decoding="async">`
+    : `<span class="site-brand-mark" aria-hidden="true">${E2C_LOGO_SVG}</span>`;
   const logoHref = safeLocalizedHref(header?.logoHref || '/', localize) || localize('/');
   const navItems: Array<NavigationItem | HeaderNavItem> | undefined = header?.navigation?.length ? header.navigation : site.navigation;
   const menuStyle = header?.menuStyle && /^[a-z0-9-]{1,20}$/i.test(header.menuStyle) ? header.menuStyle : 'dropdown';
@@ -135,7 +141,7 @@ function headerHtml(input: {
   const secondaryCta = actionLink(header?.secondaryCta, localize, 'btn btn-sm btn-outline');
   const showLanguage = header?.showLanguage ?? supported.length > 1;
   const lang = showLanguage ? languageMenu(site, locale, currentPath, defaultLocale, supported) : '';
-  return `<header class="site-header${menuStyle === 'mega' ? ' site-header--mega' : ''}"><a class="site-brand" href="${escapeAttr(logoHref)}"><span class="site-brand-mark" aria-hidden="true">${E2C_LOGO_SVG}</span><span class="site-brand-name">${escapeHtml(logo)}</span></a>${navHtml(navItems, currentPath, localize)}<div class="header-actions">${cta}${secondaryCta}${utilityLinks}${lang}</div><button type="button" class="mobile-nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-navigation"><span aria-hidden="true">☰</span></button></header>`;
+  return `<header class="site-header${menuStyle === 'mega' ? ' site-header--mega' : ''}"><a class="site-brand" href="${escapeAttr(logoHref)}" aria-label="${escapeAttr(brandLabel)}">${brandMark}</a>${navHtml(navItems, currentPath, localize)}<div class="header-actions">${cta}${secondaryCta}${utilityLinks}${lang}</div><button type="button" class="mobile-nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-navigation"><span aria-hidden="true">☰</span></button></header>`;
 }
 
 function footerLink(link: HeaderLink | undefined, localize: (href: string) => string, className = ''): string {

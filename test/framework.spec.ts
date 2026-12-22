@@ -497,6 +497,42 @@ describe('headless frontend framework', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
   });
 
+  it('renders only the configured ERP logo image in the header without a text title', async () => {
+    const erpLogo = 'https://www.e2c-energy.com/catalog/logo/e2835aae5f3b0a8e879b59d192f0c1f.png';
+    const { fetchImpl } = makeFetch({
+      sitePatch: {
+        header: {
+          logo: erpLogo,
+          logoHref: '/',
+          navigation: [{ label: 'Home', href: '/' }],
+          showLanguage: true,
+          menuStyle: 'dropdown'
+        }
+      }
+    });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('class="site-brand"');
+    expect(html).toContain('class="site-brand-logo"');
+    expect(html).toContain(erpLogo);
+    expect(html).not.toContain('class="site-brand-name"');
+    expect(html).not.toContain('site-brand-mark" aria-hidden="true"');
+    expect(html).toContain('.site-brand-logo{display:block;height:40px');
+  });
+
+  it('keeps the built-in mark when the header logo is not an image URL and never renders a text title', async () => {
+    const { fetchImpl } = makeFetch({
+      sitePatch: {
+        header: { logo: 'E2C ENERGY', logoHref: '/', navigation: [{ label: 'Home', href: '/' }], showLanguage: true, menuStyle: 'dropdown' }
+      }
+    });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/', {}, env)).text();
+    expect(html).toContain('class="site-brand-mark"');
+    expect(html).not.toContain('class="site-brand-name"');
+    expect(html).not.toContain('>E2C ENERGY</span>');
+  });
+
   it('renders CMS header and footer globals with dropdown nav, utility links, CTAs and footer columns', async () => {
     const base = makeFetch();
     const site: SitePayload = {
@@ -529,7 +565,8 @@ describe('headless frontend framework', () => {
     };
     const app = createApp({ fetchImpl });
     const html = await (await app.request('/', {}, env)).text();
-    expect(html).toContain('E2C ENERGY');
+    expect(html).toContain('class="site-brand-mark"');
+    expect(html).not.toContain('site-brand-name');
     expect(html).toContain('Partner Login');
     expect(html).toContain('Professional Installers');
     expect(html).toContain('Apply for Cooperation');
