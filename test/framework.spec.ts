@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { clearHeadlessCache } from '../src/client';
+import { resolvePageTitle } from '../src/seo';
 import { buildThemeCss } from '../src/theme';
 import type { Env, SitePayload, ContentResponse, RouteEntry } from '../src/types';
 
@@ -839,6 +840,16 @@ describe('headless frontend framework', () => {
     expect(html).toContain('"eagerness":"moderate"');
   });
 
+  it('does not duplicate the site name when the page title already includes it', () => {
+    const site: SitePayload = {
+      ...baseSite,
+      name: 'Demo Store',
+      seo: { titleTemplate: '{title} · Demo Store', defaultTitle: 'Demo Store' }
+    };
+    expect(resolvePageTitle(site, { path: '/about', title: 'About — Demo Store', body: { blocks: [] } })).toBe('About — Demo Store');
+    expect(resolvePageTitle(site, { path: '/about', title: 'About', body: { blocks: [] } })).toBe('About · Demo Store');
+  });
+
   it('emits valid theme CSS with balanced strings and real check-mark content', () => {
     const css = buildThemeCss(undefined, '');
     expect(css).toContain('content:"✓"');
@@ -1099,6 +1110,7 @@ describe('headless frontend framework', () => {
     const html = await (await app.request('/brands/deye', {}, env)).text();
     expect(html).toContain('data-hf-block="brand-detail"');
     expect(html).toContain('data-hf-brand="deye"');
+    expect(html).not.toContain('class="page-title"');
     expect(html).toContain('hf-brand-hero-logo');
     expect(html).toContain('Official Authorized Tier-1 Distributor');
     expect(html).toContain('Visit brand website');

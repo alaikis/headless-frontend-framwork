@@ -1,3 +1,3 @@
 export const FRAMEWORK_NAME = 'headless-frontend-framework';
-export const FRAMEWORK_VERSION = '1.03.015';
+export const FRAMEWORK_VERSION = '1.03.016';
 export const SPEC_VERSION = '1.0';

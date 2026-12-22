@@ -345,7 +345,7 @@ export function renderDocument(input: DocumentInput): string {
       }
     ]
   });
-  const isHeroFirst = blocks.some((block) => ['hero', 'media_hero', 'prose', 'cookie_settings', 'product_detail'].includes(block?.type));
+  const isHeroFirst = blocks.some((block) => ['hero', 'media_hero', 'prose', 'cookie_settings', 'product_detail', 'brand_detail'].includes(block?.type));
   const pageTitle = !isHeroFirst && content.title ? `<h1 class="page-title">${escapeHtml(content.title)}</h1>` : '';
   const noticeHtml = input.notice?.text
     ? `<div class="hf-notice${input.notice.error ? ' hf-notice--error' : ''}" role="status">${escapeHtml(input.notice.text)}</div>`

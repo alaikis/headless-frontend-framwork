@@ -24,7 +24,12 @@ function absoluteUrl(origin: string, path: string): string {
 export function resolvePageTitle(site: SitePayload, content: ContentResponse, route?: RouteEntry): string {
   const title = content.seo?.title || content.title || route?.title || content.title || site.name;
   const template = site.seo?.titleTemplate;
-  if (template && title) return template.replace('{title}', title).replace('%s', title);
+  const siteName = String(site.seo?.organizationName || site.name || '').trim();
+  const includesSiteName = siteName !== '' && title.toLowerCase().includes(siteName.toLowerCase());
+  if (template && title) {
+    if (includesSiteName) return title;
+    return template.replace('{title}', title).replace('%s', title);
+  }
   if (template && !title) return site.seo?.defaultTitle || site.name;
   return title || site.seo?.defaultTitle || site.name;
 }
