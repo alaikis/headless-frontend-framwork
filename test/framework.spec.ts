@@ -1005,6 +1005,127 @@ describe('headless frontend framework', () => {
     expect(html).toContain('24h');
   });
 
+  it('renders rich brand detail pages with brand products', async () => {
+    const content: ContentResponse = {
+      path: '/brands/deye',
+      title: 'Deye',
+      body: {
+        blocks: [
+          {
+            type: 'brand_detail',
+            props: {
+              eyebrow: 'Brand partner',
+              title: 'Deye',
+              role: 'Official Authorized Tier-1 Distributor',
+              lead: 'Deye inverters and storage through E2C.',
+              logo: 'https://cdn.example.com/deye.png',
+              image: 'https://cdn.example.com/deye-bg.jpg',
+              website: 'https://www.deyeinverter.com',
+              websiteLabel: 'Visit brand website',
+              contactLabel: 'Contact sales',
+              contactHref: '/contact',
+              facts: [
+                { value: '25', label: 'Products' },
+                { value: '4', label: 'Categories' },
+                { value: 'Rotterdam', label: 'Local warehouse' }
+              ],
+              categories: ['Inverter', 'Battery'],
+              storyTitle: 'About Deye',
+              story: 'First paragraph.\nSecond paragraph.',
+              highlightsTitle: 'Why buy through E2C',
+              highlights: ['Authorised channel partner', 'Local stock'],
+              productsTitle: 'Products from Deye',
+              productsSubtitle: 'Available with local stock.',
+              productsColumns: 4,
+              brand: { id: 4, name: 'Deye', slug: 'deye', logo: 'https://cdn.example.com/deye.png' },
+              products: [
+                { title: 'SUN-5K', text: 'Deye · SKU DSK', image: 'https://cdn.example.com/sun.jpg', href: '/products/sun-5k', cta: 'View product' }
+              ]
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/brands/deye': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/brands/deye', {}, env)).text();
+    expect(html).toContain('data-hf-block="brand-detail"');
+    expect(html).toContain('data-hf-brand="deye"');
+    expect(html).toContain('hf-brand-hero-logo');
+    expect(html).toContain('Official Authorized Tier-1 Distributor');
+    expect(html).toContain('Visit brand website');
+    expect(html).toContain('Contact sales');
+    expect(html).toContain('hf-brand-fact');
+    expect(html).toContain('25');
+    expect(html).toContain('hf-brand-cat');
+    expect(html).toContain('Inverter');
+    expect(html).toContain('About Deye');
+    expect(html).toContain('Why buy through E2C');
+    expect(html).toContain('hf-brand-products');
+    expect(html).toContain('Products from Deye');
+    expect(html).toContain('SUN-5K');
+  });
+
+  it('renders polished product detail with breadcrumbs, brand row, specs and trust list', async () => {
+    const content: ContentResponse = {
+      path: '/products/sun-5k',
+      title: 'SUN-5K',
+      body: {
+        blocks: [
+          {
+            type: 'product_detail',
+            props: {
+              eyebrow: 'Product',
+              title: 'SUN-5K Hybrid Inverter',
+              model: 'DSK-5K',
+              images: ['https://cdn.example.com/sun-1.jpg', 'https://cdn.example.com/sun-2.jpg'],
+              params: [
+                { label: 'Model', value: 'DSK-5K' },
+                { label: 'Brand', value: 'Deye' }
+              ],
+              description: 'Hybrid inverter for residential use.',
+              highlights: ['5 kW output', 'Hybrid ready'],
+              brandName: 'Deye',
+              brandSlug: 'deye',
+              brandLogo: 'https://cdn.example.com/deye.png',
+              categoryName: 'Inverter',
+              categorySlug: 'inverter',
+              stockStatus: 'in_stock',
+              stockInLabel: 'In stock',
+              stockOutLabel: 'Check availability',
+              trustItems: ['Local stock in Rotterdam', 'Technical support'],
+              homeLabel: 'Home',
+              homeHref: '/',
+              productsLabel: 'Products',
+              backLabel: 'Back to products',
+              backHref: '/products',
+              inquireLabel: 'Inquire Now',
+              stockLabel: 'Check Stock',
+              showDescription: true
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/products/sun-5k': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/products/sun-5k', {}, env)).text();
+    expect(html).toContain('hf-product-crumbs');
+    expect(html).toContain('href="/brands/deye"');
+    expect(html).toContain('hf-product-brand');
+    expect(html).toContain('products?category=inverter');
+    expect(html).toContain('hf-product-stock--in');
+    expect(html).toContain('In stock');
+    expect(html).toContain('hf-product-stage');
+    expect(html).toContain('hf-product-thumb');
+    expect(html).toContain('hf-spec-grid');
+    expect(html).toContain('hf-spec-item');
+    expect(html).toContain('hf-product-trust');
+    expect(html).toContain('Local stock in Rotterdam');
+    expect(html).toContain('hf-product-highlights');
+    expect(html).toContain('Back to products');
+  });
+
   it('renders global lead modal, cookie banner and WhatsApp float from CMS payload only', async () => {
     const { fetchImpl } = makeFetch();
     const app = createApp({ fetchImpl });
