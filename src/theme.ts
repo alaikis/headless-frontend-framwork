@@ -287,6 +287,17 @@ body.hf-navigating .hf-route-progress::before,body.hf-translating .hf-route-prog
 .hf-product-category p{margin:0;font-size:12.5px;color:var(--hf-color-text-2)}
 .hf-product-category .hf-product-link{margin-top:4px}
 .hf-product-grid-more{justify-content:center;margin-top:20px}
+.hf-pagination{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:32px}
+.hf-pagination-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+.hf-pager-pages{display:flex;align-items:center;gap:6px}
+.hf-pager-btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border:1px solid var(--hf-color-border);border-radius:999px;background:var(--hf-color-surface);color:var(--hf-color-text);font-size:13px;font-weight:600;text-decoration:none;transition:border-color .2s ease,color .2s ease,background .2s ease}
+.hf-pager-btn:hover{border-color:var(--hf-color-brand);color:var(--hf-color-brand-strong);background:rgba(0,185,107,.06)}
+.hf-pager-btn.is-disabled{opacity:.45;cursor:not-allowed;pointer-events:none}
+.hf-pager-page{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:38px;padding:0 10px;border:1px solid var(--hf-color-border);border-radius:999px;background:var(--hf-color-surface);color:var(--hf-color-text);font-size:13.5px;font-weight:700;text-decoration:none;transition:border-color .2s ease,color .2s ease,background .2s ease}
+.hf-pager-page:hover{border-color:var(--hf-color-brand);color:var(--hf-color-brand-strong);background:rgba(0,185,107,.06)}
+.hf-pager-page.is-active{background:var(--hf-color-brand);border-color:var(--hf-color-brand);color:#fff;cursor:default}
+.hf-pager-gap{color:var(--hf-color-text-3);padding:0 2px}
+.hf-pager-info{margin:0;font-size:12.5px;color:var(--hf-color-text-2)}
 .hf-spec-table{width:100%;border-collapse:collapse;margin:0 0 20px;border:1px solid var(--hf-color-border);border-radius:10px;overflow:hidden}
 .hf-spec-table th,.hf-spec-table td{padding:10px 12px;border-bottom:1px solid var(--hf-color-border);font-size:13px;text-align:left;vertical-align:top}
 .hf-spec-table tr:last-child th,.hf-spec-table tr:last-child td{border-bottom:0}

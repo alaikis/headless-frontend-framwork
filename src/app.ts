@@ -1001,6 +1001,8 @@ export function createApp(options: AppOptions = {}) {
         const value = (c.req.query(key) || '').trim();
         if (value) contentQuery[key] = value.slice(0, 100);
       }
+      const pageParam = (c.req.query('page') || '').trim();
+      if (/^\d{1,5}$/.test(pageParam) && Number(pageParam) >= 1 && Number(pageParam) <= 10000) contentQuery.page = pageParam;
       const [siteSettled, routesResult, contentResult] = await Promise.allSettled([
         localeSitePromise,
         client.routes(locale, bypassCache),

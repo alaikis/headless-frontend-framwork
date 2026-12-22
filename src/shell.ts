@@ -215,6 +215,26 @@ function cookieBannerHtml(site: SitePayload, localize: (href: string) => string)
   return `<div class="hf-cookie-banner" id="hf-cookie-banner" hidden><p>${escapeHtml(banner.text)} <a href="${escapeAttr(localize(safeHref(banner.policyHref) || '/cookie-policy'))}">${escapeHtml(banner.policyLabel)}</a> · <a href="${escapeAttr(localize(safeHref(banner.privacyHref) || '/privacy-policy'))}">${escapeHtml(banner.privacyLabel)}</a></p><div class="hf-cookie-actions"><button type="button" class="btn btn-outline btn-sm" data-cookie-action="reject">${escapeHtml(banner.rejectLabel)}</button><button type="button" class="btn btn-sm" data-cookie-action="accept">${escapeHtml(banner.acceptLabel)}</button><a class="hf-cookie-settings" href="${escapeAttr(localize(safeHref(banner.settingsHref) || '/cookie-settings'))}">${escapeHtml(banner.settingsLabel)}</a></div></div>`;
 }
 
+function escapeInlineStyle(value: string): string {
+  return value.replace(/<\/style/gi, '<\\/style');
+}
+
+function escapeInlineScript(value: string): string {
+  return value.replace(/<\/script/gi, '<\\/script');
+}
+
+function matchingCustomCodeRule(rules: SitePayload['customCode'], path: string): { prefix: string; css?: string; js?: string } | undefined {
+  let best: { prefix: string; css?: string; js?: string } | undefined;
+  for (const rule of rules ?? []) {
+    if (!rule || typeof rule.prefix !== 'string' || !rule.prefix.startsWith('/') || rule.prefix.startsWith('//')) continue;
+    const prefix = rule.prefix;
+    const matches = path === prefix || path.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`);
+    if (!matches) continue;
+    if (!best || prefix.length > best.prefix.length) best = rule;
+  }
+  return best;
+}
+
 function translationScripts(site: SitePayload, locale: string): string {
   const config = site.translation;
   if (!config || config.enabled !== true) return '';
@@ -366,6 +386,24 @@ export function renderDocument(input: DocumentInput): string {
   const leadModal = leadModalHtml(site, localize);
   const whatsapp = whatsappHtml(site, localize);
   const cookieBanner = cookieBannerHtml(site, localize);
+  const prefixRule = matchingCustomCodeRule(site.customCode, input.path || '/');
+  const customStyles: string[] = [];
+  if (prefixRule?.css) {
+    customStyles.push(`<style data-hf-custom-css="prefix:${escapeAttr(prefixRule.prefix)}">${escapeInlineStyle(prefixRule.css)}</style>`);
+  }
+  if (content.customCss) {
+    customStyles.push(`<style data-hf-custom-css="page">${escapeInlineStyle(content.customCss)}</style>`);
+  }
+  const customScripts: string[] = [];
+  if (typeof site.customJs === 'string' && site.customJs.trim()) {
+    customScripts.push(`<script data-hf-custom-js="site">${escapeInlineScript(site.customJs)}</script>`);
+  }
+  if (prefixRule?.js) {
+    customScripts.push(`<script data-hf-custom-js="prefix:${escapeAttr(prefixRule.prefix)}">${escapeInlineScript(prefixRule.js)}</script>`);
+  }
+  if (content.customJs) {
+    customScripts.push(`<script data-hf-custom-js="page">${escapeInlineScript(content.customJs)}</script>`);
+  }
   return `<!DOCTYPE html>
 <html lang="${escapeAttr(locale)}" dir="${dir}">
   <head>
@@ -375,6 +413,7 @@ export function renderDocument(input: DocumentInput): string {
     ${head}
     <meta name="generator" content="${FRAMEWORK_NAME} ${FRAMEWORK_VERSION}">
     <style>${themeCss}</style>
+    ${customStyles.join('\n    ')}
     <script type="speculationrules">${speculationRules}</script>
   </head>
   <body${showClientTranslation ? ' class="hf-translating"' : ''}>
@@ -389,6 +428,7 @@ export function renderDocument(input: DocumentInput): string {
     ${leadModal}
     ${cookieBanner}
     <script src="/hf-client.js?v=${escapeAttr(FRAMEWORK_VERSION)}" defer></script>
+    ${customScripts.join('\n    ')}
     ${translation}
   </body>
 </html>`;

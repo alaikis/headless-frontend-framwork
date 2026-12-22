@@ -311,7 +311,7 @@
 
 实现细节：
 - 纯转换逻辑在 `src/lib/headless-adapter.ts`（主题 tokens → `--hf-*`、`theme_json.css`/`blockSchema`/`translation` 配置映射、`header`/`footer` globals 映射、Puck blocks → 标准 blocks、`www-*` → 规范路径、路由构造与过滤），有 `headless-adapter.spec.ts` 覆盖；旧站 CSS 已通过 D1 迁移写入 CMS `theme_json.css`。
-- `e2c-cms/webapp/src/index.ts` 已替换为薄入口，导入 vendored 加载框架 `webapp/src/framework/*`（来自本仓库 `1.03.016`）；
+- `e2c-cms/webapp/src/index.ts` 已替换为薄入口，导入 vendored 加载框架 `webapp/src/framework/*`（来自本仓库 `1.03.017`）；
 - `webapp/wrangler.jsonc` 使用标准环境变量：`HEADLESS_API_ORIGIN=https://mpapi.e2c-energy.com`、`HEADLESS_SITE=www`、`PUBLIC_ORIGIN=https://webapp.e2c-energy.com`、`SEO_INDEXING=true`。
 - 客户端交互（移动端菜单、语言切换、搜索、表单反馈、popup/consent 配置、auth/commerce 入口）由框架受控脚本 `/hf-client.js` 与 `site.capabilities` 驱动；后端返回的 `custom_js` 不会被输出或执行。
 - 翻译能力：`src/translation.ts`（SSR 页面翻译，可选 `TRANSLATION_API_TOKEN` / Workers AI）、`src/translation-client.ts`（客户端自动翻译脚本 `/hf-translation.js`）、`src/laker-iife.ts`（`/laker-translation.iife.js`，原 `@alaikis/translation-sdk` 浏览器包）；配置由 CMS `settings_json.translation` 下发。

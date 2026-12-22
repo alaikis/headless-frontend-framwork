@@ -1293,6 +1293,103 @@ describe('headless frontend framework', () => {
     expect(html).toContain('href="/solutions/residential"');
   });
 
+  it('renders product pagination with prev/next, numbered pages and info', async () => {
+    const content: ContentResponse = {
+      path: '/products',
+      title: 'Products',
+      body: {
+        blocks: [
+          {
+            type: 'product_grid',
+            props: {
+              title: 'Available products',
+              columns: 2,
+              pagerPrevLabel: 'Previous',
+              pagerNextLabel: 'Next',
+              pagerPageLabel: 'Page {page} of {totalPages}',
+              items: [
+                { title: 'Product A', text: 'Deye · SKU A', image: 'https://cdn.example.com/a.jpg', href: '/products/a', cta: 'View product' },
+                { title: 'Product B', text: 'Deye · SKU B', image: 'https://cdn.example.com/b.jpg', href: '/products/b', cta: 'View product' }
+              ],
+              pagination: {
+                enabled: true,
+                page: 2,
+                pageSize: 2,
+                total: 5,
+                totalPages: 3,
+                prevHref: '/products?category=inverter',
+                nextHref: '/products?category=inverter&page=3',
+                pages: [
+                  { page: 1, href: '/products?category=inverter', current: false },
+                  { page: 2, href: '/products?category=inverter&page=2', current: true },
+                  { page: 3, href: '/products?category=inverter&page=3', current: false }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/products': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/products?category=inverter&page=2', {}, env)).text();
+    expect(html).toContain('class="hf-pagination"');
+    expect(html).toContain('rel="prev"');
+    expect(html).toContain('rel="next"');
+    expect(html).toContain('href="/products?category=inverter"');
+    expect(html).toContain('href="/products?category=inverter&amp;page=3"');
+    expect(html).toContain('aria-current="page">2<');
+    expect(html).toContain('Page 2 of 3');
+    expect(html).toContain('hf-pager-btn');
+  });
+
+  it('injects scoped custom code: site JS, longest-prefix CSS/JS and page CSS/JS', async () => {
+    const brandContent: ContentResponse = {
+      path: '/brands/deye',
+      title: 'Deye',
+      customCss: '.page-only{outline:0}',
+      customJs: 'window.pageCode=1;</script>',
+      body: { blocks: [{ type: 'brand_detail', props: { title: 'Deye', brand: { name: 'Deye', slug: 'deye' } } }] }
+    };
+    const aboutContent: ContentResponse = {
+      path: '/about',
+      title: 'About',
+      body: { blocks: [{ type: 'media_hero', props: { title: 'About' } }] }
+    };
+    const { fetchImpl } = makeFetch({
+      contentByPath: { '/brands/deye': brandContent, '/about': aboutContent },
+      sitePatch: {
+        customJs: 'window.siteCode=1;',
+        customCode: [
+          { prefix: '/brands', css: '.prefix-brand{color:red}', js: 'window.brandPrefix=1;' },
+          { prefix: '/brands/deye', css: '.prefix-deye{color:blue}', js: 'window.deyePrefix=1;' }
+        ]
+      }
+    });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/brands/deye', {}, env)).text();
+    expect(html).toContain('data-hf-custom-js="site"');
+    expect(html).toContain('window.siteCode=1;');
+    expect(html).toContain('data-hf-custom-css="prefix:/brands/deye"');
+    expect(html).toContain('.prefix-deye{color:blue}');
+    expect(html).not.toContain('.prefix-brand{color:red}');
+    expect(html).toContain('data-hf-custom-js="prefix:/brands/deye"');
+    expect(html).toContain('data-hf-custom-css="page"');
+    expect(html).toContain('.page-only{outline:0}');
+    expect(html).toContain('data-hf-custom-js="page"');
+    expect(html).toContain('window.pageCode=1;<\\/script>');
+    expect(html).not.toContain('window.pageCode=1;</script>');
+    expect(html.indexOf('window.siteCode=1;')).toBeLessThan(html.indexOf('window.pageCode=1;'));
+
+    clearHeadlessCache();
+    const app2 = createApp({ fetchImpl });
+    const about = await (await app2.request('/about', {}, env)).text();
+    expect(about).toContain('data-hf-custom-js="site"');
+    expect(about).toContain('window.siteCode=1;');
+    expect(about).not.toContain('prefix:/brands');
+    expect(about).not.toContain('.page-only');
+  });
+
   it('renders global lead modal, cookie banner and WhatsApp float from CMS payload only', async () => {
     const { fetchImpl } = makeFetch();
     const app = createApp({ fetchImpl });

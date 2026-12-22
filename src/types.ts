@@ -163,6 +163,8 @@ export interface SitePayload {
   leadModal?: LeadModalConfig;
   cookieBanner?: CookieBannerConfig;
   whatsappFloat?: WhatsAppFloatConfig;
+  customJs?: string;
+  customCode?: Array<{ prefix: string; css?: string; js?: string }>;
   header?: SiteHeader;
   navigation?: NavigationItem[];
   footer?: FooterConfig;
@@ -224,6 +226,8 @@ export interface ContentResponse {
   description?: string;
   excerpt?: string;
   seo?: SeoOverride;
+  customCss?: string;
+  customJs?: string;
   body?: ContentBody | Block[];
   publishedAt?: string;
   updatedAt?: string;

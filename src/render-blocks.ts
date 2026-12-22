@@ -854,6 +854,45 @@ function productCardHtml(item: Record<string, unknown>, ctx: RenderContext): str
   return `<article class="hf-product-card">${media}<div class="hf-product-body"><h3>${href ? `<a href="${escapeHtml(ctx.localize(href))}">${escapeHtml(title)}</a>` : escapeHtml(title)}</h3>${row.text ? `<p>${escapeHtml(str(row.text))}</p>` : ''}${href ? `<a class="hf-product-link" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(cta)} &rarr;</a>` : ''}</div></article>`;
 }
 
+function renderPagerHtml(props: Record<string, unknown>, ctx: RenderContext): string {
+  const pagination = record(props.pagination);
+  if (!pagination.enabled) return '';
+  const page = Math.max(1, Number(pagination.page) || 1);
+  const totalPages = Math.max(1, Number(pagination.totalPages) || 1);
+  if (totalPages <= 1) return '';
+  const total = Math.max(0, Number(pagination.total) || 0);
+  const prevLabel = str(props.pagerPrevLabel).trim() || 'Previous';
+  const nextLabel = str(props.pagerNextLabel).trim() || 'Next';
+  const infoTemplate = str(props.pagerPageLabel).trim() || 'Page {page} of {totalPages}';
+  const info = infoTemplate.replace('{page}', String(page)).replace('{totalPages}', String(totalPages)).replace('{total}', String(total));
+  const prevHref = safeHref(str(pagination.prevHref));
+  const nextHref = safeHref(str(pagination.nextHref));
+  const prev = prevHref
+    ? `<a class="hf-pager-btn" href="${escapeHtml(ctx.localize(prevHref))}" rel="prev">&larr; ${escapeHtml(prevLabel)}</a>`
+    : `<span class="hf-pager-btn is-disabled" aria-disabled="true">&larr; ${escapeHtml(prevLabel)}</span>`;
+  const next = nextHref
+    ? `<a class="hf-pager-btn" href="${escapeHtml(ctx.localize(nextHref))}" rel="next">${escapeHtml(nextLabel)} &rarr;</a>`
+    : `<span class="hf-pager-btn is-disabled" aria-disabled="true">${escapeHtml(nextLabel)} &rarr;</span>`;
+  const numberParts: string[] = [];
+  let last = 0;
+  for (const entry of arr(pagination.pages)) {
+    const row = record(entry);
+    const n = Number(row.page) || 0;
+    if (n <= 0) continue;
+    if (last && n - last > 1) numberParts.push('<span class="hf-pager-gap" aria-hidden="true">…</span>');
+    const href = safeHref(str(row.href));
+    if (row.current || n === page) {
+      numberParts.push(`<span class="hf-pager-page is-active" aria-current="page">${n}</span>`);
+    } else if (href) {
+      numberParts.push(`<a class="hf-pager-page" href="${escapeHtml(ctx.localize(href))}">${n}</a>`);
+    } else {
+      numberParts.push(`<span class="hf-pager-page">${n}</span>`);
+    }
+    last = n;
+  }
+  return `<nav class="hf-pagination" data-hf-block="pagination" aria-label="Pagination"><div class="hf-pagination-controls">${prev}<div class="hf-pager-pages">${numberParts.join('')}</div>${next}</div><p class="hf-pager-info" aria-live="polite">${escapeHtml(info)}</p></nav>`;
+}
+
 function renderProductGrid(props: Record<string, unknown>, ctx: RenderContext): RenderedBlock {
   const items = arr(props.items)
     .map((item) => productCardHtml(record(item), ctx))
@@ -867,8 +906,9 @@ function renderProductGrid(props: Record<string, unknown>, ctx: RenderContext): 
   const viewAllHtml = viewAllHref && viewAllLabel
     ? `<div class="cta-row hf-product-grid-more"><a class="btn btn-outline" href="${escapeHtml(ctx.localize(viewAllHref))}">${escapeHtml(viewAllLabel)}</a></div>`
     : '';
+  const pagerHtml = renderPagerHtml(props, ctx);
   return {
-    html: sectionWrap(ctx, 'product_grid', 'standard', `${sectionHead(props)}<div class="hf-product-grid" style="--hf-product-cols:${columns}">${items.join('')}</div>${viewAllHtml}`, ' data-hf-block="product-grid"')
+    html: sectionWrap(ctx, 'product_grid', 'standard', `${sectionHead(props)}<div class="hf-product-grid" style="--hf-product-cols:${columns}">${items.join('')}</div>${pagerHtml}${viewAllHtml}`, ' data-hf-block="product-grid"')
   };
 }
 
