@@ -961,6 +961,62 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
+  app.get('/__preview/:type/:slug', async (c) => {
+    const type = c.req.param('type');
+    const slug = c.req.param('slug');
+    if (type !== 'page' && type !== 'post') {
+      return html(c, buildErrorPageHtml(400, 'Bad request', 'Invalid preview type'), 400, 'no-store');
+    }
+    const token = c.req.query('token') || '';
+    if (!token) {
+      return html(c, buildErrorPageHtml(401, 'Preview unavailable', 'Missing preview token'), 401, 'no-store');
+    }
+    const config = resolveConfig(c.env);
+    const siteParam = (c.req.query('site') || config.site || 'www').trim();
+    const previewConfig: ResolvedConfig = { ...config, site: siteParam };
+    const fetcher = fetchImplFor(c, previewConfig);
+    const language = c.req.query('language') || c.req.query('locale') || '';
+    const params = new URLSearchParams({ type, slug, token, site: siteParam });
+    if (language) params.set('language', language);
+    let preview: { code?: number; msg?: string; data?: ContentResponse } | null = null;
+    try {
+      const upstream = await fetcher(`${config.apiOrigin}/api/headless/v1/preview?${params.toString()}`, {
+        headers: { accept: 'application/json' }
+      });
+      preview = (await upstream.json().catch(() => null)) as { code?: number; msg?: string; data?: ContentResponse } | null;
+      if (!upstream.ok || !preview || (preview.code !== 0 && preview.code !== 200) || !preview.data) {
+        return html(c, buildErrorPageHtml(upstream.status === 401 ? 401 : 404, 'Preview unavailable', preview?.msg || 'Preview is not available.'), upstream.status === 401 ? 401 : 404, 'no-store');
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Preview backend unavailable';
+      return html(c, buildErrorPageHtml(502, 'Preview unavailable', message), 502, 'no-store');
+    }
+    const content = preview.data;
+    const client = createClient(c, previewConfig);
+    const locale = normalizeLocaleTag(content.locale || language || 'en') || 'en';
+    let site: SitePayload;
+    try {
+      site = await loadSiteSafe(client, locale, true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to load site';
+      return html(c, buildErrorPageHtml(502, 'Preview unavailable', message), 502, 'no-store');
+    }
+    const path = content.path || `/${slug}`;
+    const origin = originFor(c, config);
+    const doc = renderDocument({
+      config,
+      site: { ...site, ...(c.req.query('embed') === '1' ? {} : {}) } as SitePayload,
+      content,
+      locale,
+      path,
+      canonicalPath: localePathFor(path, locale, site),
+      origin,
+      noIndex: true,
+      includeTranslationClient: false
+    });
+    return html(c, doc, 200, 'no-store');
+  });
+
   app.on(['GET', 'HEAD'], '*', async (c) => {
     let config: ResolvedConfig | null = null;
     let client: HeadlessClient | null = null;
