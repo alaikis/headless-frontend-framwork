@@ -404,8 +404,10 @@ export function renderDocument(input: DocumentInput): string {
   if (content.customJs) {
     customScripts.push(`<script data-hf-custom-js="page">${escapeInlineScript(content.customJs)}</script>`);
   }
+  const externalLoginPathRaw = String(site.capabilities?.auth?.loginPath || '');
+  const externalLoginPath = /^(https?:)?\/\//i.test(externalLoginPathRaw) ? externalLoginPathRaw : '';
   return `<!DOCTYPE html>
-<html lang="${escapeAttr(locale)}" dir="${dir}">
+<html lang="${escapeAttr(locale)}" dir="${dir}"${externalLoginPath ? ` data-login-path="${escapeAttr(externalLoginPath)}"` : ''}>
   <head>
     <meta charset="utf-8">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=${escapeAttr(FRAMEWORK_VERSION)}">

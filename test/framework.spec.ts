@@ -1390,6 +1390,77 @@ describe('headless frontend framework', () => {
     expect(about).not.toContain('.page-only');
   });
 
+  it('renders CMS post list, collection list and collection items cards', async () => {
+    const content: ContentResponse = {
+      path: '/case-studies',
+      title: 'Case Studies',
+      body: {
+        blocks: [
+          {
+            type: 'post_list',
+            props: {
+              title: 'Projects in practice',
+              columns: 3,
+              emptyText: 'Coming soon',
+              items: [
+                { title: 'Project A', text: 'Excerpt text', image: 'https://cdn.example.com/a.jpg', href: '/case-studies/project-a', cta: 'Read case study', date: '2026-12-01' }
+              ]
+            }
+          },
+          {
+            type: 'collection_list',
+            props: {
+              title: 'Collections',
+              columns: 3,
+              items: [{ title: 'Top sellers', text: 'Desc', href: '/collections/top-sellers', cta: 'View collection' }]
+            }
+          },
+          {
+            type: 'collection_items',
+            props: {
+              title: 'Top sellers',
+              columns: 3,
+              items: [{ title: 'Inverter X', text: 'Product · SKU1', href: '/products/x', cta: 'View product' }]
+            }
+          }
+        ]
+      }
+    };
+    const { fetchImpl } = makeFetch({ contentByPath: { '/case-studies': content } });
+    const app = createApp({ fetchImpl });
+    const html = await (await app.request('/case-studies', {}, env)).text();
+    expect(html).toContain('data-hf-block="post-list"');
+    expect(html).toContain('data-hf-block="collection-list"');
+    expect(html).toContain('data-hf-block="collection-items"');
+    expect(html).toContain('class="hf-content-grid"');
+    expect(html).toContain('Project A');
+    expect(html).toContain('Read case study');
+    expect(html).toContain('2026-12-01');
+    expect(html).toContain('href="/collections/top-sellers"');
+    expect(html).toContain('View collection');
+    expect(html).toContain('Inverter X');
+    expect(html).toContain('View product');
+  });
+
+  it('redirects /login to the external partners portal and exposes data-login-path', async () => {
+    const { fetchImpl } = makeFetch({
+      sitePatch: {
+        capabilities: {
+          forms: { enabled: true },
+          auth: { enabled: true, loginPath: 'https://partners.e2c-energy.com/', logoutPath: '/logout', accountPath: '/account' }
+        }
+      }
+    });
+    const app = createApp({ fetchImpl });
+    const login = await app.request('/login', {}, env);
+    expect(login.status).toBe(303);
+    expect(login.headers.get('location')).toBe('https://partners.e2c-energy.com/');
+    const home = await (await app.request('/', {}, env)).text();
+    expect(home).toContain('data-login-path="https://partners.e2c-energy.com/"');
+    const clientJs = await (await app.request('/hf-client.js', {}, env)).text();
+    expect(clientJs).toContain('getAttribute("data-login-path")');
+  });
+
   it('renders global lead modal, cookie banner and WhatsApp float from CMS payload only', async () => {
     const { fetchImpl } = makeFetch();
     const app = createApp({ fetchImpl });

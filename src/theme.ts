@@ -298,6 +298,21 @@ body.hf-navigating .hf-route-progress::before,body.hf-translating .hf-route-prog
 .hf-pager-page.is-active{background:var(--hf-color-brand);border-color:var(--hf-color-brand);color:#fff;cursor:default}
 .hf-pager-gap{color:var(--hf-color-text-3);padding:0 2px}
 .hf-pager-info{margin:0;font-size:12.5px;color:var(--hf-color-text-2)}
+.hf-content-grid{display:grid;grid-template-columns:repeat(var(--hf-card-cols,3),minmax(0,1fr));gap:20px;margin-top:8px}
+.hf-content-card{display:flex;flex-direction:column;border:1px solid var(--hf-color-border);border-radius:20px;overflow:hidden;background:var(--hf-color-surface);box-shadow:0 12px 32px rgba(8,45,30,.06);transition:transform .3s ease,box-shadow .3s ease,border-color .3s ease}
+.hf-content-card:hover{transform:translateY(-5px);box-shadow:0 24px 56px rgba(8,45,30,.12);border-color:rgba(0,185,107,.32)}
+.hf-content-card-media{display:block;aspect-ratio:16/9;overflow:hidden;background:var(--hf-color-surface-2)}
+.hf-content-card-media img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .7s cubic-bezier(.22,.61,.36,1)}
+.hf-content-card:hover .hf-content-card-media img{transform:scale(1.05)}
+.hf-content-card-body{display:flex;flex-direction:column;gap:8px;padding:20px 22px 22px;flex:1}
+.hf-content-card-date{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--hf-color-brand-strong)}
+.hf-content-card-body h3{margin:0;font-size:18px;line-height:1.3}
+.hf-content-card-body h3 a{color:inherit;text-decoration:none}
+.hf-content-card-body p{margin:0;font-size:13.5px;line-height:1.55;color:var(--hf-color-text-2)}
+.hf-content-card-link{margin-top:auto;padding-top:4px;font-size:13px;font-weight:700;color:var(--hf-color-brand-strong);text-decoration:none}
+.hf-content-card-link:hover{text-decoration:underline}
+@media(max-width:900px){.hf-content-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.hf-content-grid{grid-template-columns:1fr}}
 .hf-spec-table{width:100%;border-collapse:collapse;margin:0 0 20px;border:1px solid var(--hf-color-border);border-radius:10px;overflow:hidden}
 .hf-spec-table th,.hf-spec-table td{padding:10px 12px;border-bottom:1px solid var(--hf-color-border);font-size:13px;text-align:left;vertical-align:top}
 .hf-spec-table tr:last-child th,.hf-spec-table tr:last-child td{border-bottom:0}

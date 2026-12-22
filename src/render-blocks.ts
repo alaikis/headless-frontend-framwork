@@ -1207,6 +1207,45 @@ function renderVideoStories(props: Record<string, unknown>, ctx: RenderContext):
   };
 }
 
+function renderContentCardsBlock(props: Record<string, unknown>, ctx: RenderContext, blockType: string, attr: string): RenderedBlock {
+  const columns = Math.min(Math.max(Number(props.columns) || 3, 1), 4);
+  const items = arr(props.items)
+    .map((item) => {
+      const row = record(item);
+      const title = str(row.title).trim();
+      if (!title) return '';
+      const href = safeHref(str(row.href));
+      const image = safeImageUrl(str(row.image));
+      const text = str(row.text).trim();
+      const date = str(row.date).trim();
+      const cta = str(row.cta).trim() || 'Read more';
+      const media = image
+        ? href
+          ? `<a class="hf-content-card-media" href="${escapeHtml(ctx.localize(href))}"><img src="${escapeHtml(image)}" alt="${escapeAttr(title)}" loading="lazy" decoding="async"></a>`
+          : `<div class="hf-content-card-media"><img src="${escapeHtml(image)}" alt="${escapeAttr(title)}" loading="lazy" decoding="async"></div>`
+        : '';
+      return `<article class="hf-content-card">${media}<div class="hf-content-card-body">${date ? `<span class="hf-content-card-date">${escapeHtml(date)}</span>` : ''}<h3>${
+        href ? `<a href="${escapeHtml(ctx.localize(href))}">${escapeHtml(title)}</a>` : escapeHtml(title)
+      }</h3>${text ? `<p>${escapeHtml(text)}</p>` : ''}${
+        href ? `<a class="hf-content-card-link" href="${escapeHtml(ctx.localize(href))}">${escapeHtml(cta)} &rarr;</a>` : ''
+      }</div></article>`;
+    })
+    .filter(Boolean);
+  if (items.length === 0) {
+    const empty = str(props.emptyText).trim() || 'No items are currently published.';
+    return { html: sectionWrap(ctx, blockType, 'standard', `${sectionHead(props)}<p class="hf-muted-note">${escapeHtml(empty)}</p>`, ` ${attr}`) };
+  }
+  return {
+    html: sectionWrap(
+      ctx,
+      blockType,
+      'standard',
+      `${sectionHead(props)}<div class="hf-content-grid" style="--hf-card-cols:${columns}">${items.join('')}</div>`,
+      ` ${attr}`
+    )
+  };
+}
+
 function renderMapEmbed(props: Record<string, unknown>): RenderedBlock {
   const embedUrl = str(props.embedUrl);
   if (!/^https:\/\/(?:www\.)?(?:google\.[a-z.]+\/maps|maps\.google\.[a-z.]+\/)/i.test(embedUrl)) return { html: '' };
@@ -1310,6 +1349,15 @@ export function renderBlocks(
           break;
         case 'video_stories':
           result = renderVideoStories(props, ctx);
+          break;
+        case 'post_list':
+          result = renderContentCardsBlock(props, ctx, 'post_list', 'data-hf-block="post-list"');
+          break;
+        case 'collection_list':
+          result = renderContentCardsBlock(props, ctx, 'collection_list', 'data-hf-block="collection-list"');
+          break;
+        case 'collection_items':
+          result = renderContentCardsBlock(props, ctx, 'collection_items', 'data-hf-block="collection-items"');
           break;
         case 'map_embed':
           result = renderMapEmbed(props);

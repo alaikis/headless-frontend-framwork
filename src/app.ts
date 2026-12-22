@@ -391,6 +391,8 @@ const CLIENT_SCRIPT = `(function(){
         }
         if (result.status === 401) {
           var returnTo = encodeURIComponent(window.location.pathname + window.location.search);
+          var externalLogin = document.documentElement.getAttribute("data-login-path") || "";
+          if (externalLogin) { window.location.assign(externalLogin); return; }
           window.location.assign("/login?returnTo=" + returnTo);
           return;
         }
@@ -1009,6 +1011,9 @@ export function createApp(options: AppOptions = {}) {
         client.content(requestPath, locale, bypassCache, preliminaryAuthToken, contentQuery)
       ]);
       site = siteSettled.status === 'fulfilled' && siteSettled.value ? siteSettled.value : boot;
+      const externalLoginPathRaw = String(site.capabilities?.auth?.loginPath || '');
+      const externalLoginPath = /^(https?:)?\/\//i.test(externalLoginPathRaw) ? externalLoginPathRaw : '';
+      if (externalLoginPath && requestPath === '/login') return redirect(externalLoginPath);
       const authCookieName = site.capabilities?.auth?.cookieName || 'hff_auth';
       const authToken = readCookie(c.req.header('cookie'), authCookieName) || undefined;
       const logoutPath = normalizePath(site.capabilities?.auth?.logoutPath || '/logout');
@@ -1025,6 +1030,7 @@ export function createApp(options: AppOptions = {}) {
       if (contentResult.status === 'rejected') {
         const error = contentResult.reason;
         if (error instanceof HeadlessApiError && error.status === 401) {
+          if (externalLoginPath) return redirect(externalLoginPath);
           const loginPath = site.capabilities?.auth?.loginPath || '/login';
           const localizedLogin = localizePath(normalizePath(loginPath), locale, defaultLocaleCode, supportedLocales);
           const returnTo = localePathFor(requestPath, locale, site);
