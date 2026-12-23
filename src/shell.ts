@@ -418,7 +418,7 @@ export function renderDocument(input: DocumentInput): string {
     ${customStyles.join('\n    ')}
     <script type="speculationrules">${speculationRules}</script>
   </head>
-  <body${showClientTranslation ? ' class="hf-translating"' : ''}>
+  <body data-site="${escapeAttr(site.key)}"${showClientTranslation ? ' class="hf-translating"' : ''}>
     <div class="hf-route-progress" aria-hidden="true"></div>
     ${header}
     ${banner}

@@ -332,6 +332,8 @@ const CLIENT_SCRIPT = `(function(){
       button.addEventListener("click", function(){
         var accept = button.getAttribute("data-cookie-action") === "accept";
         try { writeConsent({ necessary: true, analytics: accept, marketing: accept }); } catch (e) {}
+        if (accept && typeof window.__e2cAnalyticsEnable === "function") window.__e2cAnalyticsEnable();
+        if (!accept && typeof window.__e2cAnalyticsDisable === "function") window.__e2cAnalyticsDisable();
         cookieBanner.hidden = true;
       });
     });
@@ -354,6 +356,8 @@ const CLIENT_SCRIPT = `(function(){
         });
         writeConsent(next);
         applyConsent(consentInputs, next);
+        if (next.analytics && typeof window.__e2cAnalyticsEnable === "function") window.__e2cAnalyticsEnable();
+        if (!next.analytics && typeof window.__e2cAnalyticsDisable === "function") window.__e2cAnalyticsDisable();
       });
     });
     var consentForm = document.querySelector("[data-consent-form]");
@@ -368,6 +372,8 @@ const CLIENT_SCRIPT = `(function(){
         });
         writeConsent(next);
         applyConsent(consentInputs, next);
+        if (next.analytics && typeof window.__e2cAnalyticsEnable === "function") window.__e2cAnalyticsEnable();
+        if (!next.analytics && typeof window.__e2cAnalyticsDisable === "function") window.__e2cAnalyticsDisable();
       });
     }
   }
@@ -403,6 +409,157 @@ const CLIENT_SCRIPT = `(function(){
       });
     });
   });
+  var hfAnalytics = {
+    enabled: false,
+    pageSent: false,
+    leaveSent: false,
+    pageStartedAt: Date.now(),
+    vitals: { lcp: 0, cls: 0, inp: 0 },
+    sessionKey: "e2c_analytics_session",
+    siteKey: function(){
+      return (document.body && document.body.getAttribute("data-site")) || window.__E2C_SITE__ || "www";
+    },
+    sessionId: function(){
+      try {
+        var id = sessionStorage.getItem(hfAnalytics.sessionKey);
+        if (!id) {
+          id = "s_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+          sessionStorage.setItem(hfAnalytics.sessionKey, id);
+        }
+        return id;
+      } catch (e) { return "s_anonymous"; }
+    },
+    collect: function(event, extra){
+      if (!hfAnalytics.enabled) return;
+      try {
+        var params = new URLSearchParams(location.search);
+        var body = {
+          site: hfAnalytics.siteKey(),
+          event: event,
+          path: (location.pathname || "/"),
+          title: (document.title || "").slice(0, 300),
+          referrer: (document.referrer || "").slice(0, 1000),
+          utmSource: (params.get("utm_source") || "").slice(0, 200),
+          utmMedium: (params.get("utm_medium") || "").slice(0, 200),
+          utmCampaign: (params.get("utm_campaign") || "").slice(0, 200),
+          utmTerm: (params.get("utm_term") || "").slice(0, 200),
+          utmContent: (params.get("utm_content") || "").slice(0, 200),
+          screen: ((window.screen && window.screen.width) || 0) + "x" + ((window.screen && window.screen.height) || 0),
+          language: (document.documentElement.lang || "en").slice(0, 20),
+          sessionId: hfAnalytics.sessionId(),
+          viewport: ((window.innerWidth || 0) + "x" + (window.innerHeight || 0)),
+          meta: extra || {}
+        };
+        var payload = JSON.stringify(body);
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon("/api/public/analytics/collect", new Blob([payload], { type: "application/json" }));
+        } else {
+          fetch("/api/public/analytics/collect", { method: "POST", headers: { "content-type": "application/json" }, body: payload, keepalive: true }).catch(function(){});
+        }
+      } catch (e) {}
+    },
+    sendLeave: function(){
+      if (!hfAnalytics.enabled || hfAnalytics.leaveSent) return;
+      hfAnalytics.leaveSent = true;
+      var duration = Math.max(0, Date.now() - hfAnalytics.pageStartedAt);
+      hfAnalytics.collect("page_leave", { durationMs: duration, engagementMs: duration, path: location.pathname });
+    },
+    sendVitals: function(){
+      if (!hfAnalytics.enabled) return;
+      var v = hfAnalytics.vitals;
+      if (!v.lcp && !v.cls && !v.inp) return;
+      hfAnalytics.collect("web_vital", { lcp: v.lcp, cls: v.cls, inp: v.inp, path: location.pathname });
+    },
+    enable: function(){
+      if (hfAnalytics.enabled) return;
+      hfAnalytics.enabled = true;
+      if (!hfAnalytics.pageSent) {
+        hfAnalytics.pageSent = true;
+        hfAnalytics.pageStartedAt = Date.now();
+        hfAnalytics.collect("page_view", {});
+      }
+    },
+    disable: function(){ hfAnalytics.enabled = false; }
+  };
+  window.__e2cAnalyticsEnable = function(){ hfAnalytics.enable(); };
+  window.__e2cAnalyticsDisable = function(){ hfAnalytics.disable(); };
+  window.e2cTrack = function(event, extra){
+    if (typeof event === "string" && /^[a-z][a-z0-9_]{1,50}$/.test(event)) hfAnalytics.collect(event, extra || {});
+  };
+  document.addEventListener("click", function(event){
+    if (!hfAnalytics.enabled) return;
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var link = target.closest("a");
+    if (!link) return;
+    var href = link.getAttribute("href") || "";
+    var text = (link.textContent || "").trim().slice(0, 80);
+    try {
+      var url = new URL(href, location.href);
+      if ((url.protocol === "http:" || url.protocol === "https:") && url.hostname !== location.hostname) {
+        hfAnalytics.collect("outbound_click", { href: url.href.slice(0, 300), text: text });
+        return;
+      }
+      if (/\\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|csv)(\\?|$)/i.test(url.pathname)) {
+        hfAnalytics.collect("file_download", { href: url.href.slice(0, 300), text: text });
+        return;
+      }
+    } catch (e) {}
+    if (link.classList.contains("btn") || link.classList.contains("hf-btn") || link.classList.contains("ws-site-button")) {
+      hfAnalytics.collect("cta_click", { text: text, href: href.slice(0, 200) });
+    }
+  }, true);
+  var scrollMarks = { 25: false, 50: false, 75: false, 100: false };
+  window.addEventListener("scroll", function(){
+    if (!hfAnalytics.enabled) return;
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - (window.innerHeight || 0);
+    if (max <= 0) return;
+    var pct = Math.min(100, Math.round(((window.scrollY || 0) / max) * 100));
+    [25, 50, 75, 100].forEach(function(mark){
+      if (!scrollMarks[mark] && pct >= mark) {
+        scrollMarks[mark] = true;
+        hfAnalytics.collect("scroll_depth", { percent: mark, path: location.pathname });
+      }
+    });
+  }, { passive: true });
+  document.addEventListener("submit", function(event){
+    if (!hfAnalytics.enabled) return;
+    var form = event.target;
+    if (!form || !form.matches || !form.matches("form.hf-form, [data-cms-form]")) return;
+    var subject = "";
+    try {
+      var subjectField = form.querySelector('[name="subject"]');
+      subject = subjectField ? String(subjectField.value || "") : "";
+    } catch (e) {}
+    hfAnalytics.collect("form_submit", { page: location.pathname, subject: subject.slice(0, 80) });
+  }, true);
+  try {
+    new PerformanceObserver(function(list){
+      var entries = list.getEntries();
+      var last = entries[entries.length - 1];
+      if (last) hfAnalytics.vitals.lcp = Math.round(last.startTime || 0);
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  } catch (e) {}
+  try {
+    new PerformanceObserver(function(list){
+      list.getEntries().forEach(function(entry){
+        if (!entry.hadRecentInput) hfAnalytics.vitals.cls = Number((hfAnalytics.vitals.cls + (entry.value || 0)).toFixed(4));
+      });
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch (e) {}
+  try {
+    new PerformanceObserver(function(list){
+      list.getEntries().forEach(function(entry){
+        if ((entry.duration || 0) > hfAnalytics.vitals.inp) hfAnalytics.vitals.inp = Math.round(entry.duration || 0);
+      });
+    }).observe({ type: "event", buffered: true, durationThreshold: 40 });
+  } catch (e) {}
+  window.addEventListener("pagehide", function(){ hfAnalytics.sendLeave(); hfAnalytics.sendVitals(); });
+  document.addEventListener("visibilitychange", function(){
+    if (document.visibilityState === "hidden") { hfAnalytics.sendLeave(); hfAnalytics.sendVitals(); }
+  });
+  if (readConsent().analytics === true) hfAnalytics.enable();
 })();`;
 
 function originFor(c: Context, config: ResolvedConfig): string {
@@ -830,6 +987,53 @@ export function createApp(options: AppOptions = {}) {
     } catch (error) {
       const status = error instanceof HeadlessApiError ? error.status : 502;
       return html(c, buildErrorPageHtml(status === 404 ? 404 : 502, 'Search unavailable', 'Could not load search results.'), status === 404 ? 404 : 502, 'no-store');
+    }
+  });
+
+  app.post('/api/public/analytics/collect', async (c) => {
+    try {
+      const config = resolveConfig(c.env);
+      const fetcher = fetchImplFor(c, config);
+      const body = await c.req.text();
+      if (body.length > 32768) return json(c, { ok: false, error: 'payload too large' }, 413, 'no-store');
+      const headers = new Headers();
+      for (const name of [
+        'content-type',
+        'user-agent',
+        'accept-language',
+        'sec-ch-ua',
+        'sec-ch-ua-mobile',
+        'sec-ch-ua-platform',
+        'sec-ch-ua-platform-version',
+        'sec-fetch-site',
+        'dnt',
+        'sec-gpc',
+        'cf-connecting-ip',
+        'cf-ipcountry',
+        'cf-timezone',
+        'cf-region',
+        'cf-ipcity',
+        'cf-ipasn',
+        'x-forwarded-for',
+        'referer'
+      ]) {
+        const value = c.req.header(name);
+        if (value) headers.set(name, value);
+      }
+      const upstream = await fetcher(`${config.apiOrigin}/api/public/analytics/collect`, {
+        method: 'POST',
+        headers,
+        body
+      });
+      return new Response(await upstream.text(), {
+        status: upstream.status,
+        headers: {
+          'content-type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+          'cache-control': 'no-store'
+        }
+      });
+    } catch (error) {
+      return json(c, { ok: false, error: error instanceof Error ? error.message : 'analytics proxy failed' }, 502, 'no-store');
     }
   });
 

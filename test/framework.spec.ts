@@ -777,7 +777,8 @@ describe('headless frontend framework', () => {
     expect(zhHtml).toContain(`/laker-translation.iife.js?v=${CURRENT_VERSION}`);
     expect(zhHtml).toContain(`/hf-translation.js?v=${CURRENT_VERSION}`);
     expect(zhHtml).toContain('rel="preconnect" href="https://api.hottol.com"');
-    expect(zhHtml).toContain('body class="hf-translating"');
+    expect(zhHtml).toContain('data-site="demo"');
+    expect(zhHtml).toContain('body data-site="demo" class="hf-translating"');
     expect(zhHtml).toContain('rel="preload" as="script"');
     expect(enHtml).not.toContain('https://api.hottol.com');
     expect(enHtml).not.toContain('body class="hf-translating"');
